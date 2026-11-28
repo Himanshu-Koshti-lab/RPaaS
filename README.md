@@ -20,6 +20,7 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 - **Incidents:** list, search, create, comment on and resolve ServiceNow incidents.
 - **Live updates:** ServiceNow changes are pushed to the browser as they happen.
 - **Local ServiceNow:** a built-in stand-in runs in Docker, so you can develop without a ServiceNow instance.
+- **Postgres storage:** applications, releases, evidence details, sign-in sessions and an audit log are stored in Postgres, which also runs in Docker.
 
 ## Screenshots
 
@@ -40,11 +41,12 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git && cd RPaaS
 cp .env.example .env     # defaults point at the local ServiceNow
 npm install
-npm run sn:up            # local ServiceNow in Docker on :8080
-npm run dev              # app on http://localhost:5173
+npm run up               # Postgres (:5432) and local ServiceNow (:8080) in Docker
+npm run db:import        # one-off: load the sample applications from application/*.json
+npm run dev              # app on http://localhost:5173 (creates the database tables on start)
 ```
 
-No Docker? Run `npm run sn:local` in a second terminal instead of `npm run sn:up`.
+Postgres needs Docker (or any Postgres 14+ that `DATABASE_URL` points to). The local ServiceNow can also run without Docker: `npm run sn:local`.
 
 Open **http://localhost:5173** and sign in.
 
@@ -122,8 +124,19 @@ These application IDs are reserved because they clash with app URLs: `api`, `web
 
 ## Data
 
-- **Applications** are stored as one JSON file per application in `application/`. The format is in `templates/application.template.json`. You normally create and edit them through the UI, but files can also be added by hand; invalid files are skipped and listed on the Applications page.
-- **Evidence images** are stored in `evidence/<app-id>/<version>/dev|qa/`, which git ignores.
+| Data | Stored in |
+|---|---|
+| Applications, environments, releases | Postgres tables `applications`, `environments`, `releases` |
+| Evidence details (name, type, size, uploader) | Postgres table `evidence` |
+| Evidence image files | Disk: `evidence/<app-id>/<version>/dev\|qa/` (git-ignored); also attached to the RFC in ServiceNow |
+| Who changed what | Postgres table `audit_log` (registrations, edits, releases, evidence, RFCs), shown via `/api/applications/<app-id>/activity` |
+| Sign-in sessions | Postgres table `session`, so restarts don't sign people out |
+| Incidents, RFCs, users, groups | ServiceNow (read live, not copied) |
+
+- **Tables are created automatically** when the server starts (or with `npm run db:migrate`). Migrations are versioned and recorded in `schema_migrations`.
+- **Rules the database enforces:** environments named `prod` require an RFC; a release window must end after it starts; the rollback version must differ from the release version; each RFC number belongs to one release.
+- **Concurrent changes** to applications are serialised with a database lock, so several server instances can run safely.
+- **JSON files:** `application/*.json` (format in `templates/application.template.json`) are no longer read by the app. Load them with `npm run db:import`; add `-- --replace` to overwrite applications that already exist.
 
 | Field | Meaning |
 |---|---|
@@ -171,7 +184,8 @@ Settings are read from `.env`; `.env.example` lists them all.
 | `SN_USERNAME`, `SN_PASSWORD` | Integration user, for the `password` grant | (empty) |
 | `SN_WEBHOOK_SECRET` | Secret for verifying ServiceNow notifications | mock value |
 | `SN_TIMEOUT_MS` | ServiceNow request timeout | `15000` |
-| `APPLICATIONS_DIR` | Where application files are stored | `./application` |
+| `DATABASE_URL` | Postgres connection | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
+| `APPLICATIONS_DIR` | Folder read by `npm run db:import` | `./application` |
 | `EVIDENCE_DIR` | Where evidence images are stored | `./evidence` |
 
 ## Commands
@@ -179,11 +193,16 @@ Settings are read from `.env`; `.env.example` lists them all.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the API (port 4000) and the web app (port 5173) with auto-reload |
+| `npm run up` | Start Postgres and the local ServiceNow in Docker |
+| `npm run db:up` / `npm run db:down` | Start or stop the Postgres container |
+| `npm run db:migrate` | Create or update the database tables |
+| `npm run db:import` | Load `application/*.json` into the database |
+| `npm run db:psql` | Open a SQL shell on the Postgres container |
 | `npm run sn:up` / `npm run sn:down` | Start or stop the local ServiceNow container |
 | `npm run sn:logs` | Follow the local ServiceNow logs |
 | `npm run sn:reset` | Restore the local ServiceNow sample data |
 | `npm run sn:local` | Run the local ServiceNow without Docker |
-| `npm test` | Run the tests |
+| `npm test` | Run the tests (database tests run when `TEST_DATABASE_URL` is set) |
 | `npm run typecheck` | Type-check the server and client |
 | `npm run build` then `npm start` | Production build, served on one port (4000) |
 
@@ -196,7 +215,8 @@ Settings are read from `.env`; `.env.example` lists them all.
   - It stores application and release data, and pushes ServiceNow changes to the browser.
   - In production it also serves the built web app.
 - **Local ServiceNow** (`servicenow-mock/`): the Docker stand-in described above.
-- **Data:** `application/` holds the application files, `templates/` the file template, and `evidence/` the uploaded images. `docs/screenshots/` holds the README images.
+- **Database** (`server/src/db/`): Postgres connection, transactions, versioned migrations and the JSON import. `server/src/applications/repository.ts` reads and writes applications.
+- **Files:** `evidence/` holds uploaded images, `application/` and `templates/` the JSON import files, and `docs/screenshots/` the README images.
 
 ## Security
 
@@ -206,7 +226,7 @@ Settings are read from `.env`; `.env.example` lists them all.
 - Evidence must be a real image, and it can only be viewed by signed-in users.
 - Requests are rate-limited and security headers are set.
 
-**Before production:** replace the development email sign-in with single sign-on, keep secrets in a vault, and use Redis for sessions and live updates if you run more than one server.
+**Before production:** replace the development email sign-in with single sign-on, keep secrets (including the database password) in a vault, move evidence images to object storage such as S3, and use Redis for live updates if you run more than one server.
 
 ## Troubleshooting
 
@@ -214,6 +234,7 @@ Settings are read from `.env`; `.env.example` lists them all.
 |---|---|
 | `permission denied … docker.sock` | Add your user to the `docker` group (see Quick start) |
 | "No active ServiceNow user" at sign-in | Use one of the emails above; run `npm run sn:reset` if the data was changed |
+| Server exits with "Could not prepare the database" | Postgres isn't running: `npm run db:up`, then check `DATABASE_URL` in `.env` |
 | `/api/health/servicenow` returns 503 | Local ServiceNow isn't running: `npm run sn:up` or `npm run sn:local` |
 | Live updates don't appear | The API must run on port 4000 for local ServiceNow notifications to reach it; check `npm run sn:logs` |
 | Raise RFC is disabled | Upload both DEV and QA evidence first. An application with no `prod` environment doesn't need an RFC |
