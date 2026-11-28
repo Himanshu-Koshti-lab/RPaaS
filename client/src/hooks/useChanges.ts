@@ -3,7 +3,7 @@ import { http } from '../api/http';
 import type { Paged, SnRecord } from '../api/types';
 
 export type RfcFilter = { state?: string; q?: string; page?: number; source?: 'rpaas' | 'all' };
-export type RfcRecord = SnRecord & { next_state?: string | null };
+export type RfcRecord = SnRecord & { next_state?: string | null; can_close?: boolean };
 export type RfcAttachment = { sys_id: string; file_name: string; content_type: string; size_bytes: number; created_on: string };
 
 // Query keys match ServiceNow table names so live updates (SSE) for change_request refresh them

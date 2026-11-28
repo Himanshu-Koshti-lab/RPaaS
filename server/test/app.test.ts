@@ -36,7 +36,7 @@ describe('sanitizeQueryValue', () => {
   });
 });
 
-import { STATE, nextState } from '../src/routes/changes';
+import { STATE, canClose, nextState } from '../src/routes/changes';
 
 describe('RFC lifecycle', () => {
   it('follows the normal change path', () => {
@@ -51,6 +51,12 @@ describe('RFC lifecycle', () => {
   it('skips assessment for emergency and approval for standard changes', () => {
     expect(nextState('emergency', STATE.NEW)).toBe(STATE.AUTHORIZE);
     expect(nextState('standard', STATE.NEW)).toBe(STATE.SCHEDULED);
+  });
+  it('can be closed once implementation is done (Implement or Review)', () => {
+    expect([STATE.NEW, STATE.ASSESS, STATE.AUTHORIZE, STATE.SCHEDULED].some(canClose)).toBe(false);
+    expect(canClose(STATE.IMPLEMENT)).toBe(true);
+    expect(canClose(STATE.REVIEW)).toBe(true);
+    expect(canClose(STATE.CLOSED)).toBe(false);
   });
   it('has no next state once closed or canceled', () => {
     expect(nextState('normal', STATE.CLOSED)).toBeUndefined();

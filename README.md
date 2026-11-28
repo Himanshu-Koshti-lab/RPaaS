@@ -132,7 +132,7 @@ Each RFC moves through ServiceNow's change lifecycle. The steps depend on the ch
 | Next step (e.g. **Start assessment**, **Request approval**, **Start implementation**) | RFC is open | Moves it one step; steps can't be skipped |
 | **Approve** | In Authorize | Marks it approved and moves it to Scheduled |
 | **Reject** | In Authorize; needs a reason | Marks it rejected and sends it back to New |
-| **Close RFC** | In Review; needs a close code (Successful, Successful with issues, Unsuccessful) and notes | Closes it with the outcome |
+| **Close RFC** | Once implementation is done (Implement or Review); needs a close code (Successful, Successful with issues, Unsuccessful) and notes | Closes it with the outcome; Review is optional |
 | **Cancel RFC** | Any open state; needs a reason | Cancels it |
 | Assign, comment, work note | While open | Saved in ServiceNow |
 

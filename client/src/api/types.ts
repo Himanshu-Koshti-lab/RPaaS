@@ -50,7 +50,7 @@ export type EvidenceCounts = Record<EvidenceKind, number>;
 /** GET /api/applications/:id */
 export type Application = ApplicationInfo & {
   needsRfc: boolean;
-  releases: (Omit<Release, 'evidence'> & { evidence: EvidenceCounts })[];
+  releases: (Omit<Release, 'evidence'> & { evidence: EvidenceCounts; rfc: RfcState | null })[];
 };
 
 /** GET /api/applications/:id/releases/:version */
@@ -66,7 +66,7 @@ export type ApplicationSummary = {
   environments: string[];
   tags: string[];
   needsRfc: boolean;
-  releases: { version: string; plannedDate: string; requestForChange: string; releaseWindow: ReleaseWindow; evidence: EvidenceCounts }[];
+  releases: { version: string; plannedDate: string; requestForChange: string; releaseWindow: ReleaseWindow; evidence: EvidenceCounts; rfc: RfcState | null }[];
 };
 
 export type RfcState = { sys_id: string; state: string; stateLabel: string; approval: string };

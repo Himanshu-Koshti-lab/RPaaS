@@ -40,7 +40,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX
 const KIND_LABEL = { dev: 'DEV', qa: 'QA' } as const;
 
 const evidenceCounts = (x: Release) => ({ dev: x.evidence.dev.length, qa: x.evidence.qa.length });
-const RFC_FIELDS = 'sys_id,number,short_description,state,approval,type,risk,impact,assignment_group,start_date,end_date,sys_created_on';
+const RFC_FIELDS = 'sys_id,number,short_description,state,approval,type,risk,impact,assignment_group,start_date,end_date,sys_created_on,close_code,close_notes';
 
 const notFound = (message: string, extra: object = {}) => ({ status: 404, body: { error: 'NOT_FOUND', message, ...extra } });
 
@@ -73,9 +73,19 @@ async function rfcStates(numbers: string[]) {
 
 // ---------- applications ----------
 
+/** RFC states for every release in these applications; empty if ServiceNow can't be reached. */
+async function rfcMapFor(apps: Application[]) {
+  try {
+    return await rfcStates(apps.flatMap((a) => a.releases.map((x) => x.requestForChange)).filter(Boolean));
+  } catch {
+    return new Map() as Awaited<ReturnType<typeof rfcStates>>;
+  }
+}
+
 r.get('/', async (_req, res, next) => {
   try {
     const { apps, errors } = await loadApplications();
+    const rfcs = await rfcMapFor(apps);
     res.json({
       items: apps.map((a) => ({
         id: a.id, name: a.name, description: a.description, status: a.status, version: a.version, owner: a.owner.team,
@@ -83,6 +93,7 @@ r.get('/', async (_req, res, next) => {
         releases: sortedReleases(a).map((x) => ({
           version: x.version, plannedDate: x.plannedDate, requestForChange: x.requestForChange,
           releaseWindow: releaseView(x).releaseWindow, evidence: evidenceCounts(x),
+          rfc: x.requestForChange ? rfcs.get(x.requestForChange) ?? null : null,
         })),
       })),
       errors,
@@ -146,17 +157,20 @@ r.post('/', async (req, res, next) => {
   }
 });
 
-const appView = (app: Application) => ({
+const appView = (app: Application, rfcs?: Awaited<ReturnType<typeof rfcStates>>) => ({
   ...app,
   needsRfc: needsRfc(app),
-  releases: sortedReleases(app).map((x) => ({ ...releaseView(x), evidence: evidenceCounts(x) })),
+  releases: sortedReleases(app).map((x) => ({
+    ...releaseView(x), evidence: evidenceCounts(x),
+    rfc: x.requestForChange ? rfcs?.get(x.requestForChange) ?? null : null,
+  })),
 });
 
 r.get('/:appId', async (req, res, next) => {
   try {
     const app = await findApplication(appId.parse(req.params.appId));
     if (!app) return res.status(404).json({ error: 'NOT_FOUND', message: 'Application not found' });
-    res.json(appView(app));
+    res.json(appView(app, await rfcMapFor([app])));
   } catch (e) {
     next(e);
   }
