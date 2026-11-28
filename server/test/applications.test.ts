@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { applicationSchema, compareVersions, releaseView, toSnDateTime, zonedToUtc } from '../src/applications/store';
-import dummy from '../../application/dummyapplication.json';
+import dummy from './fixtures/dummyapplication.json';
 import { createApp } from '../src/app';
 
 describe('zonedToUtc', () => {
@@ -17,7 +17,7 @@ describe('zonedToUtc', () => {
 });
 
 describe('application files', () => {
-  it('dummyapplication.json is valid', () => {
+  it('the dummyapplication fixture is valid', () => {
     const parsed = applicationSchema.safeParse(dummy);
     expect(parsed.error?.issues).toBeUndefined();
   });

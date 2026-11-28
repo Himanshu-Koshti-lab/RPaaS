@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import dummy from '../../application/dummyapplication.json';
+import dummy from './fixtures/dummyapplication.json';
 import { pool } from '../src/db/pool';
 import { migrate } from '../src/db/migrate';
 import { applicationSchema } from '../src/applications/store';

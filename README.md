@@ -42,13 +42,12 @@ git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git && cd RPaaS
 cp .env.example .env     # defaults point at the local ServiceNow
 npm install
 npm run up               # Postgres (:5432) and local ServiceNow (:8080) in Docker
-npm run db:import        # one-off: load the sample applications from application/*.json
 npm run dev              # app on http://localhost:5173 (creates the database tables on start)
 ```
 
 Postgres needs Docker (or any Postgres 14+ that `DATABASE_URL` points to). The local ServiceNow can also run without Docker: `npm run sn:local`.
 
-Open **http://localhost:5173** and sign in.
+Open **http://localhost:5173**, sign in, and use **Applications → Register application** to add your first application.
 
 ## Sign-in and credentials
 
@@ -209,21 +208,21 @@ Deleting an application removes its environments, releases and evidence details.
 
 ### Migrations
 
-- Tables are created and updated **automatically when the server starts** (and by `npm run db:import`).
+- Tables are created and updated **automatically when the server starts**.
 - Migrations are numbered, run in order, and are recorded in `schema_migrations`.
 - A lock makes sure only one server applies them, even if several start at once.
 - To change the schema, add a new migration in `server/src/db/migrations.ts`. Never edit one that has already been released.
 
 ### Importing JSON files
 
-`application/*.json` files (format in `templates/application.template.json`) are no longer read by the app. They're used only for importing:
+Applications can be loaded from JSON files in the format of `docs/application.template.json`. Use **Import JSON** on the Register application page for one file, or `db:import` for one or many:
 
 | Command | What it does |
 |---|---|
-| `npm run db:import` | Adds applications that aren't in the database yet; existing ones are skipped |
-| `npm run db:import -- --replace` | Also overwrites applications that already exist |
+| `npm run db:import -- <file-or-folder> [...]` | Adds applications that aren't in the database yet (every `.json` in a folder); existing ones are skipped |
+| `npm run db:import -- <file-or-folder> --replace` | Also overwrites applications that already exist |
 
-Every import is recorded in the audit log. `APPLICATIONS_DIR` changes the folder it reads from.
+Invalid files are reported and skipped, and the command then exits with an error. Every import is recorded in the audit log.
 
 ### Connecting
 
@@ -248,7 +247,6 @@ To delete all database data:
 1. Stop the app.
 2. Run `docker compose rm -sf postgres && docker volume rm rpaas_postgres-data`.
 3. Run `npm run up`. The tables are recreated when the server next starts.
-4. Run `npm run db:import` to load the sample applications again.
 
 **This permanently deletes all applications, releases and the audit log.** Take a backup first if you might need them.
 
@@ -258,7 +256,7 @@ Any PostgreSQL 14 or newer works, for example a managed service like RDS, Cloud 
 1. Create an empty database and a user that owns it.
 2. Set `DATABASE_URL` in `.env`. Add `?sslmode=require` if the provider requires SSL.
 3. Start the server. The tables are created automatically.
-4. Run `npm run db:import` if you have JSON files to load.
+4. Run `npm run db:import -- <file-or-folder>` if you have application JSON files to load.
 
 ### Database tests
 
@@ -308,7 +306,6 @@ Settings are read from `.env`; `.env.example` lists them all.
 | `SN_TIMEOUT_MS` | ServiceNow request timeout | `15000` |
 | `DATABASE_URL` | Postgres connection | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
 | `POSTGRES_PASSWORD` | Password for the Docker Postgres (read by `docker compose`; keep `DATABASE_URL` in step) | `rpaas-dev-password` |
-| `APPLICATIONS_DIR` | Folder read by `npm run db:import` | `./application` |
 | `EVIDENCE_DIR` | Where evidence images are stored | `./evidence` |
 
 ## Commands
@@ -318,7 +315,7 @@ Settings are read from `.env`; `.env.example` lists them all.
 | `npm run dev` | Start the API (port 4000) and the web app (port 5173) with auto-reload |
 | `npm run up` / `npm run down` | Start or stop Postgres and the local ServiceNow in Docker (data is kept) |
 | `npm run logs` | Follow the Docker logs (Postgres and local ServiceNow, including notifications sent to the app) |
-| `npm run db:import` | Load `application/*.json` into the database |
+| `npm run db:import -- <file-or-folder>` | Load application JSON files into the database |
 | `npm run db:backup` / `npm run db:restore -- <file>` | Back up or restore the database |
 | `npm run db:psql` | Open a SQL shell on the Postgres container |
 | `npm run sn:reset` | Restore the local ServiceNow sample data |
@@ -340,7 +337,7 @@ Settings are read from `.env`; `.env.example` lists them all.
   - `server/src/db/` holds the connection, transactions, versioned migrations and the JSON import.
   - `server/src/applications/repository.ts` reads and writes applications.
   - Each change is saved in a single transaction, under a database lock, so several servers can run safely.
-- **Files:** `evidence/` holds uploaded images, `application/` and `templates/` the JSON import files, and `docs/screenshots/` the README images.
+- **Files:** `evidence/` holds uploaded images; `docs/` holds the application file template and the README screenshots.
 
 ## Security
 
@@ -362,7 +359,7 @@ Settings are read from `.env`; `.env.example` lists them all.
 | Server exits with "Could not prepare the database" | Postgres isn't running: `npm run up`, then check `DATABASE_URL` in `.env` |
 | Port 5432 is already in use | Another Postgres is running. Stop it, or change the published port in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in `DATABASE_URL` |
 | `password authentication failed for user "rpaas"` | `POSTGRES_PASSWORD` only takes effect when the volume is first created. Use the original password, or start over (see Postgres → Starting over) |
-| Applications page is empty after switching to Postgres | Run `npm run db:import` to load `application/*.json` |
+| Applications page is empty after switching to Postgres | Load your old JSON files: `npm run db:import -- <folder>` |
 | `/api/health/servicenow` returns 503 | Local ServiceNow isn't running: `npm run up` or `npm run sn:local` |
 | Live updates don't appear | The API must run on port 4000 for local ServiceNow notifications to reach it; check `npm run logs` |
 | Raise RFC is disabled | Upload both DEV and QA evidence first. An application with no `prod` environment doesn't need an RFC |

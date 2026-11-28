@@ -1,5 +1,5 @@
 {
-  "$comment": "Template for an RPaaS application. Copy to application/<app-id>.json (or use Applications → Create release in the UI) and replace every <placeholder>. Each release page is served at /<app-id>/release/v<version>. requiresChangeRequest is set automatically: true only for the prod environment. Default release window is 10:00–14:00. evidence is managed from the release page (DEV and QA screenshots, both required before raising the RFC).",
+  "$comment": "Template for an RPaaS application file. Replace every <placeholder>, then load it with the \"Import JSON\" button on the Register application page, or with: npm run db:import -- <file>. Each release page is served at /<app-id>/release/v<version>. requiresChangeRequest is set automatically (true only for prod). Evidence and requestForChange are managed in the app.",
   "id": "<app-id: lowercase-kebab-case, unique>",
   "name": "<Application display name>",
   "description": "<One-line description of the application>",
