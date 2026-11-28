@@ -47,4 +47,17 @@ r.get('/stats/incidents', async (req, res, next) => {
   }
 });
 
+
+r.get('/groups', async (_req, res, next) => {
+  try {
+    const hit = cache.get('groups');
+    if (hit && Date.now() - hit.at < TTL) return res.json(hit.data);
+    const { items } = await table('sys_user_group').list({ query: 'active=true^ORDERBYname', fields: 'sys_id,name', limit: 500 });
+    const data = items.map((g: any) => ({ value: g.name.value, label: g.name.display_value }));
+    cache.set('groups', { at: Date.now(), data });
+    res.json(data);
+  } catch (e) {
+    next(e);
+  }
+});
 export default r;

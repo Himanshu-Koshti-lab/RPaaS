@@ -5,3 +5,4 @@ server/dist/
 .env
 servicenow-mock/data/
 *.log
+evidence/

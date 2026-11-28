@@ -12,6 +12,7 @@ import { sn } from './servicenow/client';
 import auth from './routes/auth';
 import incidents from './routes/incidents';
 import meta from './routes/meta';
+import applications from './routes/applications';
 import events from './routes/events';
 import webhooks from './routes/webhooks';
 import { requireAuth } from './middleware/auth';
@@ -61,6 +62,7 @@ export function createApp() {
   app.use('/api/auth', auth);
   app.use('/api/incidents', requireAuth, incidents);
   app.use('/api/meta', requireAuth, meta);
+  app.use('/api/applications', requireAuth, applications);
   app.use('/api/events', requireAuth, events);
   app.use('/api', (_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
 

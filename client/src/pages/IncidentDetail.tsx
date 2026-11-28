@@ -4,6 +4,8 @@ import {
   useActivity, useChoices, useClose, useComment, useIncident, useReopen, useResolve, useUpdateIncident,
 } from '../hooks/useIncidents';
 import { PriorityBadge, StateBadge } from '../components/StateBadge';
+import { ErrorState, Loading, PageHeader } from '../components/ui';
+import { formatSnDate } from '../components/format';
 
 export function IncidentDetail() {
   const { id = '' } = useParams();
@@ -20,8 +22,8 @@ export function IncidentDetail() {
   const [resolving, setResolving] = useState(false);
   const [res, setRes] = useState({ close_code: '', close_notes: '' });
 
-  if (isLoading) return <p className="muted">Loading…</p>;
-  if (error || !inc) return <p className="error">{error?.message ?? 'Not found'}</p>;
+  if (isLoading) return <Loading />;
+  if (error || !inc) return <ErrorState title="Incident not found" error={error ?? 'Not found'} />;
 
   const state = inc.state.value;
   const readOnly = state === '7' || state === '8';
@@ -34,23 +36,23 @@ export function IncidentDetail() {
 
   return (
     <>
-      <p><Link to="/incidents">← Incidents</Link></p>
+      <PageHeader
+        crumbs={[{ label: 'Incidents', to: '/incidents' }, { label: inc.number.display_value }]}
+        docTitle={inc.number.display_value}
+        title={inc.short_description.display_value}
+        subtitle={<span className="detail-head">{inc.number.display_value} <StateBadge field={inc.state} /> <PriorityBadge field={inc.priority} /></span>}
+      />
+      <div className="stack">
       <div className="card">
-        <div className="detail-head">
-          <h2>{inc.number.display_value}</h2>
-          <StateBadge field={inc.state} />
-          <PriorityBadge field={inc.priority} />
-        </div>
-        <h3>{inc.short_description.display_value}</h3>
-        <p className="pre">{inc.description?.display_value}</p>
-        <dl className="grid">
+        <p className="pre">{inc.description?.display_value || <span className="muted">No description.</span>}</p>
+        <dl className="grid" style={{ marginTop: '1rem' }}>
           <dt>Caller</dt><dd>{inc.caller_id?.display_value || '—'}</dd>
           <dt>Category</dt><dd>{inc.category?.display_value || '—'}</dd>
           <dt>Impact / Urgency</dt><dd>{inc.impact?.display_value} / {inc.urgency?.display_value}</dd>
           <dt>Assignment group</dt><dd>{inc.assignment_group?.display_value || '—'}</dd>
           <dt>Assigned to</dt><dd>{inc.assigned_to?.display_value || '—'}</dd>
-          <dt>Opened</dt><dd>{inc.sys_created_on?.display_value}</dd>
-          <dt>Updated</dt><dd>{inc.sys_updated_on?.display_value}</dd>
+          <dt>Opened</dt><dd>{formatSnDate(inc.sys_created_on?.value)}</dd>
+          <dt>Updated</dt><dd>{formatSnDate(inc.sys_updated_on?.value)}</dd>
           {inc.close_code?.value && (<><dt>Resolution</dt><dd>{inc.close_code.display_value}: {inc.close_notes?.display_value}</dd></>)}
         </dl>
 
@@ -98,13 +100,14 @@ export function IncidentDetail() {
           {activity.data?.map((j) => (
             <li key={j.sys_id.value} className={j.element.value}>
               <div className="muted small">
-                {j.sys_created_on.display_value} · {j.sys_created_by.display_value} · {j.element.value === 'work_notes' ? 'Work note' : 'Comment'}
+                {formatSnDate(j.sys_created_on.value)} · {j.sys_created_by.display_value} · {j.element.value === 'work_notes' ? 'Work note' : 'Comment'}
               </div>
               <div className="pre">{j.value.display_value}</div>
             </li>
           ))}
           {activity.data?.length === 0 && <li className="muted">No activity yet.</li>}
         </ul>
+      </div>
       </div>
     </>
   );

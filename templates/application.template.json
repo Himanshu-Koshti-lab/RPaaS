@@ -1,0 +1,52 @@
+{
+  "$comment": "Template for an RPaaS application. Copy to application/<app-id>.json (or use Applications → Create release in the UI) and replace every <placeholder>. Each release page is served at /<app-id>/release/v<version>. requiresChangeRequest is set automatically: true only for the prod environment. Default release window is 10:00–14:00. evidence is managed from the release page (DEV and QA screenshots, both required before raising the RFC).",
+  "id": "<app-id: lowercase-kebab-case, unique>",
+  "name": "<Application display name>",
+  "description": "<One-line description of the application>",
+  "version": "<current version, e.g. 1.0.0>",
+  "status": "<active | deprecated | retired>",
+  "owner": {
+    "team": "<Owning team>",
+    "email": "<team-email@example.com>"
+  },
+  "repository": {
+    "url": "<https://github.com/org/repo>",
+    "defaultBranch": "<main>"
+  },
+  "servicenow": {
+    "configurationItem": "<cmdb_ci name or sys_id>",
+    "assignmentGroup": "<sys_user_group name, e.g. Service Desk>",
+    "changeType": "<standard | normal | emergency>",
+    "incidentCategory": "<inquiry | software | hardware | network | database>"
+  },
+  "environments": [
+    {
+      "name": "<dev | test | prod>",
+      "url": "<https://app-env.example.com>",
+      "requiresChangeRequest": false
+    }
+  ],
+  "releases": [
+    {
+      "version": "<release version, e.g. 1.1.0>",
+      "plannedDate": "<YYYY-MM-DD>",
+      "rollbackVersion": "<version to roll back to if the release fails, e.g. 1.0.0>",
+      "releaseWindow": {
+        "start": "<YYYY-MM-DDTHH:mm>",
+        "end": "<YYYY-MM-DDTHH:mm>",
+        "timezone": "<IANA timezone, e.g. Asia/Kolkata>"
+      },
+      "notes": [
+        "<Release note item>"
+      ],
+      "requestForChange": "<ServiceNow RFC (change_request) number; filled in automatically when the RFC is raised from the release page>",
+      "evidence": {
+        "dev": [],
+        "qa": []
+      }
+    }
+  ],
+  "tags": [
+    "<tag>"
+  ]
+}

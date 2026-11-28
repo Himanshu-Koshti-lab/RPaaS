@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useChoices, useIncidents } from '../hooks/useIncidents';
 import { PriorityBadge, StateBadge } from '../components/StateBadge';
+import { ErrorState, Loading, PageHeader } from '../components/ui';
+import { formatSnDate } from '../components/format';
 
 const PAGE = 20;
 
@@ -23,10 +25,10 @@ export function IncidentList() {
 
   return (
     <>
+      <PageHeader title="Incidents" subtitle="ServiceNow incidents, live." actions={<Link className="button" to="/incidents/new">+ New incident</Link>} />
       <div className="toolbar">
-        <h2>Incidents {isFetching && <span className="muted small">↻</span>}</h2>
-        <form onSubmit={(e) => (e.preventDefault(), set('q', search.trim()))}>
-          <input placeholder="Search number or description" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <form onSubmit={(e) => (e.preventDefault(), set('q', search.trim()))} style={{ flex: 1, maxWidth: 320 }}>
+          <input type="search" placeholder="Search number or description" value={search} onChange={(e) => setSearch(e.target.value)} />
         </form>
         <select value={state} onChange={(e) => set('state', e.target.value)}>
           <option value="">All states</option>
@@ -34,13 +36,14 @@ export function IncidentList() {
             <option key={c.value} value={c.value}>{c.label}</option>
           ))}
         </select>
-        <Link className="button" to="/incidents/new">New incident</Link>
+        {isFetching && !isLoading && <span className="spinner" style={{ width: 16, height: 16 }} />}
       </div>
-      {error && <p className="error">{error.message}</p>}
-      {isLoading ? (
-        <p className="muted">Loading…</p>
+      {error ? (
+        <ErrorState error={error} />
+      ) : isLoading ? (
+        <Loading />
       ) : (
-        <table>
+        <div className="table-wrap"><table>
           <thead>
             <tr><th>Number</th><th>Short description</th><th>State</th><th>Priority</th><th>Caller</th><th>Assigned to</th><th>Updated</th></tr>
           </thead>
@@ -53,20 +56,20 @@ export function IncidentList() {
                 <td><PriorityBadge field={i.priority} /></td>
                 <td>{i.caller_id?.display_value}</td>
                 <td>{i.assigned_to?.display_value || <span className="muted">—</span>}</td>
-                <td className="muted small">{i.sys_updated_on.display_value}</td>
+                <td className="muted small nowrap">{formatSnDate(i.sys_updated_on.value)}</td>
               </tr>
             ))}
             {data?.items.length === 0 && (
-              <tr><td colSpan={7} className="muted">No incidents match.</td></tr>
+              <tr><td colSpan={7}><div className="state" style={{ padding: '1.5rem' }}>No incidents match.</div></td></tr>
             )}
           </tbody>
-        </table>
+        </table></div>
       )}
       {data && data.total > PAGE && (
         <div className="pager">
-          <button disabled={page === 0} onClick={() => set('page', String(page - 1))}>Prev</button>
+          <button className="secondary" disabled={page === 0} onClick={() => set('page', String(page - 1))}>Prev</button>
           <span className="muted">Page {page + 1} of {Math.ceil(data.total / PAGE)}</span>
-          <button disabled={(page + 1) * PAGE >= data.total} onClick={() => set('page', String(page + 1))}>Next</button>
+          <button className="secondary" disabled={(page + 1) * PAGE >= data.total} onClick={() => set('page', String(page + 1))}>Next</button>
         </div>
       )}
     </>

@@ -81,6 +81,43 @@ curl -s -H "Authorization: Bearer $TOKEN" \
   "http://localhost:8080/api/now/table/incident?sysparm_fields=number,short_description,state&sysparm_display_value=true"
 ```
 
+### Releases and RFCs
+
+Each file in `application/` describes one application and a `releases` list. The template is `templates/application.template.json`.
+
+| Page | URL | What it does |
+|---|---|---|
+| Dashboard | http://localhost:5173/ | Every release with its window, evidence, RFC state and **next step**; filter by Active / Needs action / Upcoming / In progress / Completed, and search |
+| Applications | http://localhost:5173/applications | Registered applications with their next release; search; **Register application** |
+| Register application | http://localhost:5173/applications/register | Application details only (basics, ownership, ServiceNow, environments). **Import JSON** fills the form from a file |
+| Application | `/applications/<app-id>` | Details, releases and their next steps; **Edit** and **New release** |
+| New release | `/applications/<app-id>/releases/new` | Version (next patch suggested), rollback version, date with default **10:00–14:00** window, timezone, notes |
+| Release page | `/<app-id>/release/v<version>`, e.g. http://localhost:5173/dummyapplication/release/v1.0.1 | Progress tracker (created → DEV evidence → QA evidence → RFC → deployment), **DEV / QA evidence** uploads, RFC, window, rollback plan, notes, environments |
+
+Application IDs `api`, `webhooks`, `applications`, `incidents`, `register`, `releases`, `login`, `new` and `edit` are reserved.
+
+**RFC rules**
+
+- An RFC is needed only when the application has a `prod` environment. `requiresChangeRequest` is set automatically from the environment name; there is no checkbox.
+- Before the RFC can be raised, the release needs at least one **DEV** and one **QA** evidence image (PNG, JPEG, GIF or WebP, up to 10 MB each, 20 per section). Files are checked by content, not extension.
+- Evidence files are stored in `evidence/<app-id>/<version>/<dev|qa>/` (git-ignored) and listed in the release's `evidence` field. When the RFC is raised they are attached to the change request in ServiceNow, and evidence is locked from then on.
+
+**Raise RFC** on a release page creates a ServiceNow change request (Request for Change) from the release data:
+
+| Change request field | Taken from |
+|---|---|
+| `short_description` | `[<name>] Release v<version>` |
+| `description` | Release notes, window, environments, configuration item, repository, owner, release page link |
+| `type`, `category`, `assignment_group` | `servicenow.changeType`, `servicenow.incidentCategory`, `servicenow.assignmentGroup` (looked up by name) |
+| `start_date`, `end_date` | Release window, converted to UTC |
+| `backout_plan` | Rollback version (editable in the form) |
+| `justification`, `implementation_plan`, `test_plan`, `risk`, `impact` | Entered in the RFC form |
+| `requested_by` | Signed-in user |
+| Attachments | DEV and QA evidence images (`DEV-evidence-<file>`, `QA-evidence-<file>`) |
+| `correlation_id` | `rpaas:<app-id>:<version>` |
+
+The RFC number is written back to the release's `requestForChange` field, and only one RFC can be raised per release. Invalid application files are skipped and listed on the Applications page.
+
 ### Using a real ServiceNow instance
 
 Get a free Personal Developer Instance at developer.servicenow.com, set it up as described in [Section 4](#4-servicenow-setup-instance-side), and update `.env`:

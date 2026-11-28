@@ -1,0 +1,68 @@
+{
+  "id": "dashboard",
+  "name": "Dashboard ",
+  "description": "For Making ReleasePageAsService",
+  "version": "1.0.0",
+  "status": "active",
+  "owner": {
+    "team": "Himanshu",
+    "email": "Ninja@gmail.com"
+  },
+  "repository": {
+    "url": "https://github.com/blah.git",
+    "defaultBranch": "main"
+  },
+  "servicenow": {
+    "configurationItem": "SRE",
+    "assignmentGroup": "Service Desk",
+    "changeType": "standard",
+    "incidentCategory": "software"
+  },
+  "environments": [
+    {
+      "name": "dev",
+      "url": "https://zyx-dev.com",
+      "requiresChangeRequest": false
+    },
+    {
+      "name": "prod",
+      "url": "https://xyz.com",
+      "requiresChangeRequest": true
+    }
+  ],
+  "tags": [
+    "v1.0.2"
+  ],
+  "releases": [
+    {
+      "version": "1.0.1",
+      "plannedDate": "2026-11-28",
+      "rollbackVersion": "1.0.0",
+      "releaseWindow": {
+        "start": "2026-11-28T22:00",
+        "end": "2026-12-28T03:30",
+        "timezone": "Asia/Calcutta"
+      },
+      "notes": [
+        "What",
+        "Why",
+        "How"
+      ],
+      "requestForChange": ""
+    },
+    {
+      "version": "1.0.2",
+      "plannedDate": "2026-11-28",
+      "rollbackVersion": "1.0.1",
+      "releaseWindow": {
+        "start": "2026-11-28T22:00",
+        "end": "2026-12-28T03:33",
+        "timezone": "Asia/Calcutta"
+      },
+      "notes": [
+        "why"
+      ],
+      "requestForChange": ""
+    }
+  ]
+}

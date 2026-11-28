@@ -26,9 +26,6 @@ export const useActivity = (id: string) =>
 export const useChoices = (table: string, field: string) =>
   useQuery({ queryKey: ['choices', table, field], queryFn: () => http<Choice[]>(`/api/meta/choices/${table}/${field}`), staleTime: 10 * 60_000 });
 
-export const useIncidentStats = () =>
-  useQuery({ queryKey: ['incidents', 'stats'], queryFn: () => http<{ state: string; label: string; count: number }[]>('/api/meta/stats/incidents') });
-
 function useIncidentMutation<V>(id: string, path: string, method = 'POST') {
   const qc = useQueryClient();
   return useMutation({
