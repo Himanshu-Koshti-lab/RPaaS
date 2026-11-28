@@ -209,7 +209,7 @@ Deleting an application removes its environments, releases and evidence details.
 
 ### Migrations
 
-- Tables are created and updated **automatically when the server starts**. You can also run `npm run db:migrate`.
+- Tables are created and updated **automatically when the server starts** (and by `npm run db:import`).
 - Migrations are numbered, run in order, and are recorded in `schema_migrations`.
 - A lock makes sure only one server applies them, even if several start at once.
 - To change the schema, add a new migration in `server/src/db/migrations.ts`. Never edit one that has already been released.
@@ -247,7 +247,7 @@ Backups don't include evidence image files. Back up the `evidence/` folder along
 To delete all database data:
 1. Stop the app.
 2. Run `docker compose rm -sf postgres && docker volume rm rpaas_postgres-data`.
-3. Run `npm run db:up`. The tables are recreated when the server next starts.
+3. Run `npm run up`. The tables are recreated when the server next starts.
 4. Run `npm run db:import` to load the sample applications again.
 
 **This permanently deletes all applications, releases and the audit log.** Take a backup first if you might need them.
@@ -316,14 +316,11 @@ Settings are read from `.env`; `.env.example` lists them all.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the API (port 4000) and the web app (port 5173) with auto-reload |
-| `npm run up` | Start Postgres and the local ServiceNow in Docker |
-| `npm run db:up` / `npm run db:down` | Start or stop the Postgres container |
-| `npm run db:migrate` | Create or update the database tables |
+| `npm run up` / `npm run down` | Start or stop Postgres and the local ServiceNow in Docker (data is kept) |
+| `npm run logs` | Follow the Docker logs (Postgres and local ServiceNow, including notifications sent to the app) |
 | `npm run db:import` | Load `application/*.json` into the database |
 | `npm run db:backup` / `npm run db:restore -- <file>` | Back up or restore the database |
 | `npm run db:psql` | Open a SQL shell on the Postgres container |
-| `npm run sn:up` / `npm run sn:down` | Start or stop the local ServiceNow container |
-| `npm run sn:logs` | Follow the local ServiceNow logs |
 | `npm run sn:reset` | Restore the local ServiceNow sample data |
 | `npm run sn:local` | Run the local ServiceNow without Docker |
 | `npm test` | Run the tests (database tests run when `TEST_DATABASE_URL` is set) |
@@ -362,12 +359,12 @@ Settings are read from `.env`; `.env.example` lists them all.
 |---|---|
 | `permission denied … docker.sock` | Add your user to the `docker` group (see Quick start) |
 | "No active ServiceNow user" at sign-in | Use one of the emails above; run `npm run sn:reset` if the data was changed |
-| Server exits with "Could not prepare the database" | Postgres isn't running: `npm run db:up`, then check `DATABASE_URL` in `.env` |
+| Server exits with "Could not prepare the database" | Postgres isn't running: `npm run up`, then check `DATABASE_URL` in `.env` |
 | Port 5432 is already in use | Another Postgres is running. Stop it, or change the published port in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in `DATABASE_URL` |
 | `password authentication failed for user "rpaas"` | `POSTGRES_PASSWORD` only takes effect when the volume is first created. Use the original password, or start over (see Postgres → Starting over) |
 | Applications page is empty after switching to Postgres | Run `npm run db:import` to load `application/*.json` |
-| `/api/health/servicenow` returns 503 | Local ServiceNow isn't running: `npm run sn:up` or `npm run sn:local` |
-| Live updates don't appear | The API must run on port 4000 for local ServiceNow notifications to reach it; check `npm run sn:logs` |
+| `/api/health/servicenow` returns 503 | Local ServiceNow isn't running: `npm run up` or `npm run sn:local` |
+| Live updates don't appear | The API must run on port 4000 for local ServiceNow notifications to reach it; check `npm run logs` |
 | Raise RFC is disabled | Upload both DEV and QA evidence first. An application with no `prod` environment doesn't need an RFC |
 
 ## Roadmap

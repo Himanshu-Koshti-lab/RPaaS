@@ -8,6 +8,6 @@ migrate()
   })
   .catch((e) => {
     console.error('Could not prepare the database:', e.message ?? e);
-    console.error('Is Postgres running? Start it with: npm run db:up');
+    console.error('Is Postgres running? Start it with: npm run up');
     process.exit(1);
   });
