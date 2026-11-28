@@ -17,7 +17,7 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 - **RFCs:** a ServiceNow change request is created from the release with its type, category, assignment group, window, notes, backout plan and evidence. The RFC's state then updates live on the page.
 - **Prod-only RFCs:** an RFC is needed only when an application deploys to `prod`.
 - **Default deployment window:** 10:00–14:00 on the planned date. It can be changed.
-- **Incidents:** list, search, create, comment on and resolve ServiceNow incidents.
+- **RFC management:** list and search change requests, then move each one through its lifecycle: assess, request approval, approve or reject, schedule, implement, review, and close or cancel. You can also assign RFCs and add comments or work notes, and see their evidence attachments.
 - **Live updates:** ServiceNow changes are pushed to the browser as they happen.
 - **Local ServiceNow:** a built-in stand-in runs in Docker, so you can develop without a ServiceNow instance.
 - **Postgres storage:** applications, releases, evidence details, sign-in sessions and an audit log are stored in PostgreSQL 17, which also runs in Docker. Tables are created automatically, and backup and restore are one command each.
@@ -29,7 +29,7 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 | **Release page:** progress, evidence, RFC and window<br>![Release page](docs/screenshots/release-page.png) | **Evidence required before the RFC**<br>![Evidence required](docs/screenshots/release-evidence-required.png) |
 | **Applications**<br>![Applications](docs/screenshots/applications.png) | **Application with its releases**<br>![Application](docs/screenshots/application.png) |
 | **Register application**<br>![Register application](docs/screenshots/register-application.png) | **New release** (default 10:00–14:00 window)<br>![New release](docs/screenshots/new-release.png) |
-| **Incidents**<br>![Incidents](docs/screenshots/incidents.png) | **Sign in**<br>![Sign in](docs/screenshots/login.png) |
+| **RFC:** lifecycle, plans, evidence and activity<br>![RFC](docs/screenshots/rfc.png) | **Sign in**<br>![Sign in](docs/screenshots/login.png) |
 
 ---
 
@@ -90,7 +90,8 @@ These are local development values only.
 3. **Upload DEV evidence:** screenshots of the build, deployment and smoke checks.
 4. **Upload QA evidence:** screenshots of test runs and sign-off.
 5. **Raise the RFC.** It's only needed when the application has a `prod` environment. Enter the justification, implementation plan, test plan, risk and impact; everything else is filled in from the release.
-6. **Track approval and deployment.** The RFC state comes from ServiceNow live, and the release window moves from Upcoming to In progress to Completed.
+6. **Manage the RFC** on the **RFCs** page: move it through assessment, approval, implementation and review, then close it with the outcome.
+7. **Track deployment.** The release window moves from Upcoming to In progress to Completed, and RFC changes show up live.
 
 ### RFC rules
 
@@ -114,6 +115,31 @@ These are local development values only.
 | Correlation ID | `rpaas:<app-id>:<version>` |
 | Attachments | DEV and QA evidence images |
 
+### Managing RFCs
+
+Open **RFCs** in the top bar, or click **Manage RFC** on a release page. The list shows RFCs raised by RPaaS by default; switch to **All change requests** to see every change request in ServiceNow. Filter by state, or search by number or summary.
+
+Each RFC moves through ServiceNow's change lifecycle. The steps depend on the change type:
+
+| Type | Lifecycle |
+|---|---|
+| Normal | New → Assess → Authorize → Scheduled → Implement → Review → Closed |
+| Emergency | New → Authorize → Scheduled → Implement → Review → Closed |
+| Standard (pre-approved) | New → Scheduled → Implement → Review → Closed |
+
+| Action | When | Effect |
+|---|---|---|
+| Next step (e.g. **Start assessment**, **Request approval**, **Start implementation**) | RFC is open | Moves it one step; steps can't be skipped |
+| **Approve** | In Authorize | Marks it approved and moves it to Scheduled |
+| **Reject** | In Authorize; needs a reason | Marks it rejected and sends it back to New |
+| **Close RFC** | In Review; needs a close code (Successful, Successful with issues, Unsuccessful) and notes | Closes it with the outcome |
+| **Cancel RFC** | Any open state; needs a reason | Cancels it |
+| Assign, comment, work note | While open | Saved in ServiceNow |
+
+Every action is recorded in the release's audit log. Approvals, rejections, comments and work notes include the name of the person who made them, because RPaaS writes to ServiceNow as its integration user.
+
+> **Approvals:** RPaaS records approval directly on the change request, and any signed-in user can approve. On a real instance that uses approval records (`sysapproval_approver`) or stricter rules, approve in ServiceNow instead, or restrict who can approve before production.
+
 ---
 
 ## Pages
@@ -127,9 +153,10 @@ These are local development values only.
 | Edit application | `/applications/<app-id>/edit` |
 | New release | `/applications/<app-id>/releases/new` |
 | Release page | `/<app-id>/release/v<version>` |
-| Incidents | `/incidents` |
+| RFCs | `/rfcs` |
+| RFC | `/rfcs/<sys_id>` |
 
-These application IDs are reserved because they clash with app URLs: `api`, `webhooks`, `applications`, `incidents`, `register`, `releases`, `login`, `new` and `edit`.
+These application IDs are reserved because they clash with app URLs: `api`, `webhooks`, `applications`, `rfcs`, `incidents`, `register`, `releases`, `login`, `new` and `edit`.
 
 ## Data
 
@@ -140,7 +167,7 @@ These application IDs are reserved because they clash with app URLs: `api`, `web
 | Evidence image files | Disk: `evidence/<app-id>/<version>/dev\|qa/` (git-ignored); also attached to the RFC in ServiceNow |
 | Who changed what | Postgres audit log, readable at `/api/applications/<app-id>/activity` |
 | Sign-in sessions | Postgres, so restarts don't sign people out |
-| Incidents, RFCs, users, groups | ServiceNow (read live, not copied) |
+| RFCs (change requests), their comments and attachments, users, groups | ServiceNow (read live, not copied) |
 
 ### Application fields
 
@@ -261,7 +288,7 @@ Get a free Personal Developer Instance from developer.servicenow.com. Then:
 
 1. Create an integration user with web service access and the `itil` role.
 2. Under **System OAuth → Application Registry**, create an OAuth API endpoint for external clients and note its client ID and secret.
-3. To get live updates, add a Business Rule on `change_request` and `incident` that POSTs signed change events to `<app-url>/webhooks/servicenow`. For local development, expose the app with a tunnel such as ngrok or Cloudflare Tunnel.
+3. To get live updates, add a Business Rule on `change_request` that POSTs signed change events to `<app-url>/webhooks/servicenow`. For local development, expose the app with a tunnel such as ngrok or Cloudflare Tunnel.
 4. Update `.env` as in the table below.
 
 ## Configuration

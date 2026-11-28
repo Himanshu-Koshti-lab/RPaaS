@@ -123,7 +123,7 @@ r.get('/releases', async (_req, res, next) => {
 });
 
 /** IDs that would clash with app routes (/api, /applications/register, /incidents/…). */
-const RESERVED_IDS = new Set(['api', 'webhooks', 'applications', 'incidents', 'register', 'releases', 'login', 'new', 'edit']);
+const RESERVED_IDS = new Set(['api', 'webhooks', 'applications', 'rfcs', 'incidents', 'register', 'releases', 'login', 'new', 'edit']);
 
 /** Register a new application (no releases yet). */
 r.post('/', async (req, res, next) => {

@@ -11,7 +11,7 @@ describe('health & auth guard', () => {
     await request(app).get('/api/health').expect(200, { ok: true });
   });
   it('rejects unauthenticated API calls', async () => {
-    await request(app).get('/api/incidents').expect(401);
+    await request(app).get('/api/applications').expect(401);
   });
 });
 
@@ -33,5 +33,31 @@ describe('sanitizeQueryValue', () => {
     expect(sanitizeQueryValue('printer^ORactive=true')).not.toContain('^');
     expect(sanitizeQueryValue('a^NQb')).toBe('a b');
     expect(sanitizeQueryValue('plain text')).toBe('plain text');
+  });
+});
+
+import { STATE, nextState } from '../src/routes/changes';
+
+describe('RFC lifecycle', () => {
+  it('follows the normal change path', () => {
+    const path = [STATE.NEW];
+    let s: string | undefined = STATE.NEW;
+    while ((s = nextState('normal', s!))) path.push(s as any);
+    // Authorize has no "next": leaving it needs an approval decision
+    expect(path).toEqual([STATE.NEW, STATE.ASSESS, STATE.AUTHORIZE]);
+    expect(nextState('normal', STATE.SCHEDULED)).toBe(STATE.IMPLEMENT);
+    expect(nextState('normal', STATE.REVIEW)).toBe(STATE.CLOSED);
+  });
+  it('skips assessment for emergency and approval for standard changes', () => {
+    expect(nextState('emergency', STATE.NEW)).toBe(STATE.AUTHORIZE);
+    expect(nextState('standard', STATE.NEW)).toBe(STATE.SCHEDULED);
+  });
+  it('has no next state once closed or canceled', () => {
+    expect(nextState('normal', STATE.CLOSED)).toBeUndefined();
+    expect(nextState('normal', STATE.CANCELED)).toBeUndefined();
+  });
+  it('requires sign-in for RFC endpoints', async () => {
+    await request(app).get('/api/changes').expect(401);
+    await request(app).post(`/api/changes/${'a'.repeat(32)}/approval`).send({ decision: 'approved' }).expect(401);
   });
 });
