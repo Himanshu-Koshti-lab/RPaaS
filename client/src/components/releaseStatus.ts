@@ -1,0 +1,29 @@
+import type { EvidenceCounts, ReleaseWindow } from '../api/types';
+
+export type NextStep = { label: string; tone: 'ok' | 'warn' | 'info' | 'muted' };
+
+/** What needs to happen next for a release: evidence → RFC → approval → release window. */
+export function nextStep(r: {
+  needsRfc: boolean;
+  evidence: EvidenceCounts;
+  requestForChange: string;
+  rfcStateLabel?: string;
+  rfcState?: string;
+  window: ReleaseWindow['status'];
+}): NextStep {
+  if (r.window === 'completed') return { label: 'Completed', tone: 'ok' };
+  const missing = [!r.evidence.dev && 'DEV', !r.evidence.qa && 'QA'].filter(Boolean);
+  if (r.needsRfc && !r.requestForChange) {
+    if (missing.length) return { label: `Upload ${missing.join(' & ')} evidence`, tone: 'warn' };
+    return { label: 'Raise RFC', tone: 'warn' };
+  }
+  if (r.requestForChange) {
+    if (r.rfcState === '4') return { label: 'RFC canceled', tone: 'warn' };
+    if (r.rfcState === '3' || r.rfcState === '-2' || r.rfcState === '-1') {
+      return { label: r.window === 'in_progress' ? 'Deploying now' : 'Ready to deploy', tone: 'ok' };
+    }
+    return { label: `RFC: ${r.rfcStateLabel ?? 'pending'}`, tone: 'info' };
+  }
+  if (missing.length) return { label: `Upload ${missing.join(' & ')} evidence`, tone: 'warn' };
+  return { label: r.window === 'in_progress' ? 'Deploying now' : 'Ready to deploy', tone: 'ok' };
+}

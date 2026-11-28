@@ -1,0 +1,8 @@
+node_modules/
+dist/
+client/dist/
+server/dist/
+.env
+servicenow-mock/data/
+*.log
+evidence/

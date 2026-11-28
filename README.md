@@ -4,6 +4,144 @@ An end-to-end plan and reference implementation for managing ServiceNow records 
 
 ---
 
+## Quick Start
+
+### Prerequisites
+
+- Node.js 20+ and npm
+- Docker with Compose (your user must be in the `docker` group: `sudo usermod -aG docker $USER`, then log out and back in)
+
+### Start the application
+
+```bash
+git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git
+cd RPaaS
+cp .env.example .env     # defaults already point at the local ServiceNow mock
+npm install
+npm run sn:up            # start local ServiceNow (Docker) on http://localhost:8080
+npm run dev              # start Express (:4000) + React (:5173)
+```
+
+Open **http://localhost:5173** and sign in.
+
+No Docker? Run `npm run sn:local` in a separate terminal instead of `npm run sn:up`.
+
+### Login details
+
+**App sign-in** (development sign-in by email, no password):
+
+| Email | Name |
+|---|---|
+| `abel.tuter@example.com` | Abel Tuter |
+| `beth.anglin@example.com` | Beth Anglin |
+| `david.loo@example.com` | David Loo |
+| `admin@example.com` | System Administrator |
+
+**Local ServiceNow mock** (http://localhost:8080):
+
+| What | Value |
+|---|---|
+| OAuth client ID / secret | `mock-client-id` / `mock-client-secret` |
+| OAuth token URL | `POST http://localhost:8080/oauth_token.do` |
+| Basic auth user / password | `admin` / `admin` |
+| Webhook HMAC secret | `shared-secret-for-hmac` |
+| Status page | http://localhost:8080/mock/health |
+
+These are local development credentials only. Use real secrets from a vault for any shared or production instance.
+
+### URLs and ports
+
+| Service | URL |
+|---|---|
+| React app (dev, HMR) | http://localhost:5173 |
+| Express API | http://localhost:4000/api |
+| API health / ServiceNow health | http://localhost:4000/api/health · http://localhost:4000/api/health/servicenow |
+| ServiceNow mock | http://localhost:8080 |
+
+### Common commands
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start server + client with auto-reload |
+| `npm run sn:up` / `npm run sn:down` | Start / stop the ServiceNow mock container |
+| `npm run sn:logs` | Follow ServiceNow mock logs (incl. webhook deliveries) |
+| `npm run sn:reset` | Restore the mock's seed data |
+| `npm test` | Run tests |
+| `npm run typecheck` | Type-check server and client |
+| `npm run build && npm start` | Production build, served on http://localhost:4000 |
+
+### Try it
+
+```bash
+# Get a token from the mock and query incidents directly
+TOKEN=$(curl -s -X POST http://localhost:8080/oauth_token.do \
+  -d grant_type=client_credentials -d client_id=mock-client-id -d client_secret=mock-client-secret \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).access_token')
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/now/table/incident?sysparm_fields=number,short_description,state&sysparm_display_value=true"
+```
+
+### Releases and RFCs
+
+Each file in `application/` describes one application and a `releases` list. The template is `templates/application.template.json`.
+
+| Page | URL | What it does |
+|---|---|---|
+| Dashboard | http://localhost:5173/ | Every release with its window, evidence, RFC state and **next step**; filter by Active / Needs action / Upcoming / In progress / Completed, and search |
+| Applications | http://localhost:5173/applications | Registered applications with their next release; search; **Register application** |
+| Register application | http://localhost:5173/applications/register | Application details only (basics, ownership, ServiceNow, environments). **Import JSON** fills the form from a file |
+| Application | `/applications/<app-id>` | Details, releases and their next steps; **Edit** and **New release** |
+| New release | `/applications/<app-id>/releases/new` | Version (next patch suggested), rollback version, date with default **10:00–14:00** window, timezone, notes |
+| Release page | `/<app-id>/release/v<version>`, e.g. http://localhost:5173/dummyapplication/release/v1.0.1 | Progress tracker (created → DEV evidence → QA evidence → RFC → deployment), **DEV / QA evidence** uploads, RFC, window, rollback plan, notes, environments |
+
+Application IDs `api`, `webhooks`, `applications`, `incidents`, `register`, `releases`, `login`, `new` and `edit` are reserved.
+
+**RFC rules**
+
+- An RFC is needed only when the application has a `prod` environment. `requiresChangeRequest` is set automatically from the environment name; there is no checkbox.
+- Before the RFC can be raised, the release needs at least one **DEV** and one **QA** evidence image (PNG, JPEG, GIF or WebP, up to 10 MB each, 20 per section). Files are checked by content, not extension.
+- Evidence files are stored in `evidence/<app-id>/<version>/<dev|qa>/` (git-ignored) and listed in the release's `evidence` field. When the RFC is raised they are attached to the change request in ServiceNow, and evidence is locked from then on.
+
+**Raise RFC** on a release page creates a ServiceNow change request (Request for Change) from the release data:
+
+| Change request field | Taken from |
+|---|---|
+| `short_description` | `[<name>] Release v<version>` |
+| `description` | Release notes, window, environments, configuration item, repository, owner, release page link |
+| `type`, `category`, `assignment_group` | `servicenow.changeType`, `servicenow.incidentCategory`, `servicenow.assignmentGroup` (looked up by name) |
+| `start_date`, `end_date` | Release window, converted to UTC |
+| `backout_plan` | Rollback version (editable in the form) |
+| `justification`, `implementation_plan`, `test_plan`, `risk`, `impact` | Entered in the RFC form |
+| `requested_by` | Signed-in user |
+| Attachments | DEV and QA evidence images (`DEV-evidence-<file>`, `QA-evidence-<file>`) |
+| `correlation_id` | `rpaas:<app-id>:<version>` |
+
+The RFC number is written back to the release's `requestForChange` field, and only one RFC can be raised per release. Invalid application files are skipped and listed on the Applications page.
+
+### Using a real ServiceNow instance
+
+Get a free Personal Developer Instance at developer.servicenow.com, set it up as described in [Section 4](#4-servicenow-setup-instance-side), and update `.env`:
+
+```bash
+SN_INSTANCE_URL=https://devXXXXX.service-now.com
+SN_CLIENT_ID=<from Application Registry>
+SN_CLIENT_SECRET=<from Application Registry>
+SN_GRANT_TYPE=password            # or client_credentials if enabled on the instance
+SN_USERNAME=<integration user>
+SN_PASSWORD=<integration user password>
+```
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `permission denied ... docker.sock` | Add yourself to the `docker` group (see Prerequisites) |
+| Sign-in says "No active ServiceNow user" | Use one of the emails above; run `npm run sn:reset` if you changed the data |
+| `/api/health/servicenow` returns 503 | The mock isn't running: `npm run sn:up` or `npm run sn:local` |
+| Live updates don't appear | Express must be on port 4000 for the mock's webhook to reach it; check `npm run sn:logs` |
+
+---
+
 ## 1. Goals
 
 | Goal | Description |
@@ -687,12 +825,38 @@ The two halves still compile differently, so each keeps its own `tsconfig.json`.
 ### Run locally
 
 ```bash
-cp .env.example .env          # fill in ServiceNow values
+cp .env.example .env          # defaults point at the local ServiceNow mock
 npm install
+npm run sn:up                 # local ServiceNow mock in Docker on :8080
 npm run dev                   # React on :5173, Express on :4000
 ```
 
-For webhooks in local dev, expose Express with a tunnel (ngrok, Cloudflare Tunnel) and point the Outbound REST Message at it.
+Sign in with a seeded user, e.g. `abel.tuter@example.com`.
+
+#### Local ServiceNow (Docker mock)
+
+ServiceNow is SaaS-only and has no Docker image, so `servicenow-mock/` provides a dependency-free stand-in that emulates the APIs this app uses:
+
+| Emulated | Endpoint |
+|---|---|
+| OAuth (`client_credentials`, `password`, `refresh_token`) | `POST /oauth_token.do` — client `mock-client-id` / `mock-client-secret` |
+| Basic auth | `admin` / `admin` |
+| Table API with encoded queries (`^`, `^OR`, `^NQ`, `LIKE`, `IN`, `ORDERBY…`), `sysparm_display_value`, `sysparm_fields`, paging, `X-Total-Count` | `/api/now/table/{table}` |
+| Journal fields (`comments`, `work_notes` → `sys_journal_field`) | `PATCH /api/now/table/incident/{id}` |
+| Stats | `/api/now/stats/{table}` |
+| Attachments | `/api/now/attachment`, `/api/now/attachment/file` |
+| Service Catalog | `/api/sn_sc/servicecatalog/items[/{id}/order_now]` |
+| Business Rule → Outbound REST | signed `POST` to `WEBHOOK_URL` on insert/update/delete of `incident`, `change_request`, `sc_req_item` |
+
+Seeded with users, groups, incidents, change requests, catalog items and `sys_choice` lists. Data persists in the `servicenow-data` volume.
+
+| Script | |
+|---|---|
+| `npm run sn:up` / `sn:down` / `sn:logs` | Manage the container |
+| `npm run sn:reset` | Restore seed data |
+| `npm run sn:local` | Run the mock without Docker |
+
+`GET http://localhost:8080/mock/health` lists tables and record counts. To use a real instance (e.g. a free PDI from developer.servicenow.com), change `SN_INSTANCE_URL` and credentials in `.env`. For webhooks from a real instance, expose Express with a tunnel (ngrok, Cloudflare Tunnel) and point the Outbound REST Message at it.
 
 ### Production
 
