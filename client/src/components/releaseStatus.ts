@@ -11,6 +11,8 @@ export function nextStep(r: {
   rfcState?: string;
   window: ReleaseWindow['status'];
 }): NextStep {
+  // A closed RFC means the change is done: nothing left to do for this release
+  if (r.rfcState === '3') return { label: 'None', tone: 'muted' };
   if (r.window === 'completed') return { label: 'Completed', tone: 'ok' };
   const missing = [!r.evidence.dev && 'DEV', !r.evidence.qa && 'QA'].filter(Boolean);
   if (r.needsRfc && !r.requestForChange) {
@@ -19,7 +21,7 @@ export function nextStep(r: {
   }
   if (r.requestForChange) {
     if (r.rfcState === '4') return { label: 'RFC canceled', tone: 'warn' };
-    if (r.rfcState === '3' || r.rfcState === '-2' || r.rfcState === '-1') {
+    if (r.rfcState === '-2' || r.rfcState === '-1') {
       return { label: r.window === 'in_progress' ? 'Deploying now' : 'Ready to deploy', tone: 'ok' };
     }
     return { label: `RFC: ${r.rfcStateLabel ?? 'pending'}`, tone: 'info' };

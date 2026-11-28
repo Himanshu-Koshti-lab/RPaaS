@@ -8,6 +8,7 @@ import { RfcBadge, WindowBadge } from '../components/ReleaseBadges';
 import { EvidenceSection } from '../components/EvidenceSection';
 import { ApiErrors, ErrorState, Loading, PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { CLOSE_CODES } from '../components/rfc';
 import { formatDate, formatDuration, formatInZone, formatLocal, formatRelative, formatSnDate, localZone } from '../components/format';
 
 export function ReleasePage() {
@@ -39,6 +40,24 @@ export function ReleasePage() {
   const missing = (['dev', 'qa'] as const).filter((k) => !ev[k]).map((k) => k.toUpperCase());
   const canRaise = app.needsRfc && !r.requestForChange && missing.length === 0;
 
+  const rfcState: string | undefined = rfc.data?.state?.value;
+  const windowDesc = w.status === 'completed' ? 'Window closed' : w.status === 'in_progress' ? `Window ends ${formatRelative(w.endUtc)}` : `Window starts ${formatRelative(w.startUtc)}`;
+
+  /** Deployment follows the RFC's implementation state when there is one, otherwise the release window. */
+  function deploymentStep() {
+    const label = 'Deployment';
+    if (!app!.needsRfc || !r.requestForChange) return { label, desc: windowDesc, done: w.status === 'completed' };
+    switch (rfcState) {
+      case '-5': case '-4': case '-3': return { label, desc: `Waiting for RFC approval · ${windowDesc}`, done: false };
+      case '-2': return { label, desc: `RFC scheduled · ${windowDesc}`, done: false };
+      case '-1': return { label, desc: 'RFC: implementing now', done: false };
+      case '0': return { label, desc: 'Implemented · RFC in review', done: true };
+      case '3': return { label, desc: 'Implemented', done: true };
+      case '4': return { label, desc: 'RFC canceled: not deployed', done: false };
+      default: return { label, desc: windowDesc, done: false };
+    }
+  }
+
   const steps = [
     { label: 'Release created', desc: `Planned ${formatDate(r.plannedDate)}`, done: true },
     { label: 'DEV evidence', desc: ev.dev ? `${ev.dev} image${ev.dev > 1 ? 's' : ''}` : 'Upload screenshots', done: ev.dev > 0 },
@@ -46,7 +65,16 @@ export function ReleasePage() {
     app.needsRfc
       ? { label: 'RFC raised', desc: r.requestForChange ? `${r.requestForChange} · ${rfc.data?.state?.display_value ?? '…'}` : 'Needs both evidence sections', done: !!r.requestForChange }
       : { label: 'RFC', desc: 'Not required (no prod)', done: true, skipped: true },
-    { label: 'Deployment', desc: w.status === 'completed' ? 'Window closed' : w.status === 'in_progress' ? `Ends ${formatRelative(w.endUtc)}` : `Starts ${formatRelative(w.startUtc)}`, done: w.status === 'completed' },
+    deploymentStep(),
+    !app.needsRfc
+      ? { label: 'RFC closed', desc: 'Not required (no prod)', done: true, skipped: true }
+      : !r.requestForChange
+        ? { label: 'RFC closed', desc: 'RFC not raised yet', done: false }
+        : rfcState === '3'
+          ? { label: 'RFC closed', desc: CLOSE_CODES.find((o) => o.value === rfc.data?.close_code?.value)?.label ?? 'Closed', done: true }
+          : rfcState === '4'
+            ? { label: 'RFC closed', desc: 'RFC canceled', done: false }
+            : { label: 'RFC closed', desc: rfcState ? `Open · ${rfc.data?.state?.display_value}` : '…', done: false },
   ];
   const current = steps.findIndex((s) => !s.done);
 

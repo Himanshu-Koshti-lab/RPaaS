@@ -26,6 +26,10 @@ const NEXT: Record<string, Record<string, string>> = {
 };
 export const nextState = (type: string, state: string) => (NEXT[type] ?? NEXT.normal)[state];
 
+/** Once implementation is done the RFC can be closed straight away; Review is optional. */
+export const CLOSEABLE_STATES: string[] = [STATE.IMPLEMENT, STATE.REVIEW];
+export const canClose = (state: string) => CLOSEABLE_STATES.includes(state);
+
 const LIST_FIELDS = 'sys_id,number,short_description,state,approval,type,risk,assignment_group,assigned_to,start_date,end_date,correlation_id,sys_updated_on';
 const v = (rec: any, f: string) => rec?.[f]?.value ?? '';
 const actor = (req: any) => req.session.user as { email: string; name: string };
@@ -60,7 +64,7 @@ r.get('/', async (req, res, next) => {
 r.get('/:id', async (req, res, next) => {
   try {
     const rec = await changes.get(sysId.parse(req.params.id));
-    res.json({ ...rec, next_state: nextState(v(rec, 'type'), v(rec, 'state')) ?? null });
+    res.json({ ...rec, next_state: nextState(v(rec, 'type'), v(rec, 'state')) ?? null, can_close: canClose(v(rec, 'state')) });
   } catch (e) {
     next(e);
   }
@@ -157,6 +161,8 @@ r.post('/:id/transition', async (req, res, next) => {
     if (!OPEN_STATES.includes(state)) return res.status(409).json({ error: 'CONFLICT', message: 'The RFC is already closed or canceled' });
     if (body.to === STATE.CANCELED) {
       if (!body.close_notes?.trim()) return res.status(400).json({ error: 'VALIDATION', message: 'A reason is required to cancel' });
+    } else if (body.to === STATE.CLOSED) {
+      if (!canClose(state)) return res.status(409).json({ error: 'CONFLICT', message: `An RFC can be closed once it reaches Implement (it is in ${rec.state.display_value})` });
     } else if (nextState(type, state) !== body.to) {
       return res.status(409).json({ error: 'CONFLICT', message: `Can't move a ${type} change from ${rec.state.display_value} to that state` });
     }
@@ -173,7 +179,7 @@ r.post('/:id/transition', async (req, res, next) => {
     const updated = await changes.update(id, patch);
     await audit({ actor: actor(req).email, action: body.to === STATE.CANCELED ? 'rfc.canceled' : 'rfc.transitioned', ...releaseOf(rec),
       details: { number: v(rec, 'number'), from: rec.state.display_value, to: updated.state.display_value } });
-    res.json({ ...updated, next_state: nextState(type, body.to) ?? null });
+    res.json({ ...updated, next_state: nextState(type, body.to) ?? null, can_close: canClose(body.to) });
   } catch (e) {
     next(e);
   }
@@ -195,7 +201,7 @@ r.post('/:id/approval', async (req, res, next) => {
       work_notes: `${decision === 'approved' ? 'Approved' : 'Rejected'} by ${who.name}${comment ? `: ${comment}` : ''}`,
     });
     await audit({ actor: who.email, action: `rfc.${decision}`, ...releaseOf(rec), details: { number: v(rec, 'number'), comment } });
-    res.json({ ...updated, next_state: nextState(v(rec, 'type'), v(updated, 'state')) ?? null });
+    res.json({ ...updated, next_state: nextState(v(rec, 'type'), v(updated, 'state')) ?? null, can_close: canClose(v(updated, 'state')) });
   } catch (e) {
     next(e);
   }

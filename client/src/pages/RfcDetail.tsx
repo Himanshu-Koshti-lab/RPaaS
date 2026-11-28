@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   attachmentUrl, useRfcActivity, useRfcApproval, useRfcAssign, useRfcAttachments, useRfcComment, useRfcRecord, useRfcTransition,
@@ -33,6 +33,11 @@ export function RfcDetail() {
 
   useEffect(() => setAssignee(c?.assigned_to?.value ?? ''), [c?.assigned_to?.value]);
   useEffect(() => setNotes(''), [panel]);
+  // Bring the opened form into view: it sits near the top of the page, the user may be scrolled down
+  const panelRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (panel) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [panel]);
 
   if (isLoading) return <Loading />;
   if (error || !c) return <ErrorState title="RFC not found" error={error ?? 'Not found'} onRetry={() => refetch()} />;
@@ -93,8 +98,13 @@ export function RfcDetail() {
                 <button className="secondary" disabled={busy} onClick={() => setPanel(panel === 'reject' ? null : 'reject')}>Reject</button>
                 <button disabled={busy} onClick={() => decide('approved')}>Approve</button>
               </>
-            ) : next === '3' ? (
-              <button disabled={busy} onClick={() => setPanel('close')}>Close RFC</button>
+            ) : c.can_close ? (
+              <>
+                {next && next !== '3' && (
+                  <button className="secondary" disabled={busy} onClick={() => move(next)}>{NEXT_ACTION[next] ?? `Move to ${stateLabel(next)}`}</button>
+                )}
+                <button disabled={busy} onClick={() => setPanel('close')}>Close RFC</button>
+              </>
             ) : next ? (
               <button disabled={busy} onClick={() => move(next)}>{busy ? 'Updating…' : NEXT_ACTION[next] ?? `Move to ${stateLabel(next)}`}</button>
             ) : null}
@@ -112,7 +122,7 @@ export function RfcDetail() {
               <li key={s} className={`${i < currentIdx || state === '3' ? 'done' : ''} ${i === currentIdx && state !== '3' ? 'current' : ''}`}>
                 <span className="dot">{i < currentIdx || state === '3' ? '✓' : i + 1}</span>
                 <span className="label">{stateLabel(s)}</span>
-                <span className="desc">{i === currentIdx && state !== '3' ? (s === '-3' ? 'Waiting for approval' : 'Current') : s === '3' && state === '3' ? CLOSE_CODES.find((o) => o.value === c.close_code?.value)?.label ?? field('close_code') : ''}</span>
+                <span className="desc">{i === currentIdx && state !== '3' ? (s === '-3' ? 'Waiting for approval' : s === '-1' ? 'Current · can close' : 'Current') : s === '3' && state === '3' ? CLOSE_CODES.find((o) => o.value === c.close_code?.value)?.label ?? field('close_code') : ''}</span>
               </li>
             ))}
           </ol>
@@ -125,7 +135,7 @@ export function RfcDetail() {
       </section>
 
       {panel === 'reject' && (
-        <form className="card form" style={{ borderColor: 'var(--danger)' }} onSubmit={(e) => (e.preventDefault(), decide('rejected'))}>
+        <form ref={panelRef} className="card form" style={{ borderColor: 'var(--danger)' }} onSubmit={(e) => (e.preventDefault(), decide('rejected'))}>
           <h3>Reject {c.number.display_value}</h3>
           <label className="required"><span>Reason</span>
             <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} required autoFocus placeholder="Why is this change rejected?" />
@@ -137,8 +147,11 @@ export function RfcDetail() {
         </form>
       )}
       {panel === 'close' && (
-        <form className="card form" style={{ borderColor: 'var(--accent)' }} onSubmit={(e) => (e.preventDefault(), move('3', { close_code: closeCode, close_notes: notes }))}>
-          <h3>Close {c.number.display_value}</h3>
+        <form ref={panelRef} className="card form" style={{ borderColor: 'var(--accent)' }} onSubmit={(e) => (e.preventDefault(), move('3', { close_code: closeCode, close_notes: notes }))}>
+          <div>
+            <h3>Close {c.number.display_value}</h3>
+            {state === '-1' && <p className="muted small">Closing from Implement skips Review.</p>}
+          </div>
           <div className="row two">
             <label className="required"><span>Close code</span>
               <select value={closeCode} onChange={(e) => setCloseCode(e.target.value)}>
@@ -156,7 +169,7 @@ export function RfcDetail() {
         </form>
       )}
       {panel === 'cancel' && (
-        <form className="card form" style={{ borderColor: 'var(--danger)' }} onSubmit={(e) => (e.preventDefault(), move('4', { close_notes: notes }))}>
+        <form ref={panelRef} className="card form" style={{ borderColor: 'var(--danger)' }} onSubmit={(e) => (e.preventDefault(), move('4', { close_notes: notes }))}>
           <h3>Cancel {c.number.display_value}</h3>
           <label className="required"><span>Reason</span>
             <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} required autoFocus placeholder="Why is this change no longer needed?" />
