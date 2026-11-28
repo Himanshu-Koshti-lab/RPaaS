@@ -29,13 +29,3 @@ export async function migrate(log: (msg: string) => void = console.log) {
   }
 }
 
-// npm run db:migrate
-if (require.main === module) {
-  migrate()
-    .then(() => console.log('database is up to date'))
-    .catch((e) => {
-      console.error(e.message);
-      process.exitCode = 1;
-    })
-    .finally(() => pool.end());
-}
