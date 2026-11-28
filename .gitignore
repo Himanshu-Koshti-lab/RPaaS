@@ -6,3 +6,4 @@ server/dist/
 servicenow-mock/data/
 *.log
 evidence/
+backups/

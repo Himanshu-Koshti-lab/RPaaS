@@ -27,6 +27,8 @@
     "db:down": "docker compose stop postgres",
     "db:migrate": "tsx --env-file=.env server/src/db/migrate.ts",
     "db:import": "tsx --env-file=.env server/src/db/import-json.ts",
+    "db:backup": "mkdir -p backups && docker compose exec -T postgres pg_dump -U rpaas -d rpaas --clean --if-exists --no-owner > backups/rpaas-$(date +%Y%m%d-%H%M%S).sql && ls -t backups | head -1",
+    "db:restore": "sh -c 'test -f \"$0\" || { echo \"usage: npm run db:restore -- backups/<file>.sql\"; exit 1; }; docker compose exec -T postgres psql -U rpaas -d rpaas -v ON_ERROR_STOP=1 -q < \"$0\" >/dev/null && echo \"restored $0\"'",
     "db:psql": "docker compose exec postgres psql -U rpaas -d rpaas",
     "up": "docker compose up -d"
   },
