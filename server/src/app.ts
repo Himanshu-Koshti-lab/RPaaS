@@ -1,0 +1,76 @@
+import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import helmet from 'helmet';
+import compression from 'compression';
+import rateLimit from 'express-rate-limit';
+import pinoHttp from 'pino-http';
+import session from 'express-session';
+import { config } from './config';
+import { sn } from './servicenow/client';
+import auth from './routes/auth';
+import incidents from './routes/incidents';
+import meta from './routes/meta';
+import events from './routes/events';
+import webhooks from './routes/webhooks';
+import { requireAuth } from './middleware/auth';
+import { errorHandler } from './middleware/error';
+
+export function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(helmet());
+  app.use(
+    pinoHttp({
+      genReqId: (req, res) => {
+        const id = (req.headers['x-request-id'] as string) || crypto.randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      enabled: config.NODE_ENV !== 'test',
+    }),
+  );
+
+  app.use('/webhooks/servicenow', webhooks); // before json parser (needs raw body)
+
+  // compression buffers output, which breaks SSE — skip it for the event stream
+  app.use(compression({ filter: (req, res) => req.path !== '/api/events' && compression.filter(req, res) }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    session({
+      secret: config.SESSION_SECRET,
+      resave: false,
+      saveUninitialized: false,
+      cookie: { httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production' },
+    }),
+  );
+  app.use('/api', rateLimit({ windowMs: 60_000, limit: 300 }));
+
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/api/health/servicenow', async (_req, res) => {
+    const started = Date.now();
+    try {
+      await sn.get('/now/table/incident', { params: { sysparm_limit: 1, sysparm_fields: 'sys_id' } });
+      res.json({ ok: true, latencyMs: Date.now() - started });
+    } catch (e: any) {
+      res.status(503).json({ ok: false, error: e.response?.status ?? e.code ?? 'unknown' });
+    }
+  });
+  app.use('/api/auth', auth);
+  app.use('/api/incidents', requireAuth, incidents);
+  app.use('/api/meta', requireAuth, meta);
+  app.use('/api/events', requireAuth, events);
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
+
+  // Serve the React build (production)
+  const dist = path.resolve(__dirname, '../../client/dist');
+  if (fs.existsSync(dist)) {
+    app.use(express.static(dist));
+    app.get(/^(?!\/api|\/webhooks).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  }
+
+  app.use(errorHandler);
+  return app;
+}

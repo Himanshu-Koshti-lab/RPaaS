@@ -687,12 +687,38 @@ The two halves still compile differently, so each keeps its own `tsconfig.json`.
 ### Run locally
 
 ```bash
-cp .env.example .env          # fill in ServiceNow values
+cp .env.example .env          # defaults point at the local ServiceNow mock
 npm install
+npm run sn:up                 # local ServiceNow mock in Docker on :8080
 npm run dev                   # React on :5173, Express on :4000
 ```
 
-For webhooks in local dev, expose Express with a tunnel (ngrok, Cloudflare Tunnel) and point the Outbound REST Message at it.
+Sign in with a seeded user, e.g. `abel.tuter@example.com`.
+
+#### Local ServiceNow (Docker mock)
+
+ServiceNow is SaaS-only and has no Docker image, so `servicenow-mock/` provides a dependency-free stand-in that emulates the APIs this app uses:
+
+| Emulated | Endpoint |
+|---|---|
+| OAuth (`client_credentials`, `password`, `refresh_token`) | `POST /oauth_token.do` — client `mock-client-id` / `mock-client-secret` |
+| Basic auth | `admin` / `admin` |
+| Table API with encoded queries (`^`, `^OR`, `^NQ`, `LIKE`, `IN`, `ORDERBY…`), `sysparm_display_value`, `sysparm_fields`, paging, `X-Total-Count` | `/api/now/table/{table}` |
+| Journal fields (`comments`, `work_notes` → `sys_journal_field`) | `PATCH /api/now/table/incident/{id}` |
+| Stats | `/api/now/stats/{table}` |
+| Attachments | `/api/now/attachment`, `/api/now/attachment/file` |
+| Service Catalog | `/api/sn_sc/servicecatalog/items[/{id}/order_now]` |
+| Business Rule → Outbound REST | signed `POST` to `WEBHOOK_URL` on insert/update/delete of `incident`, `change_request`, `sc_req_item` |
+
+Seeded with users, groups, incidents, change requests, catalog items and `sys_choice` lists. Data persists in the `servicenow-data` volume.
+
+| Script | |
+|---|---|
+| `npm run sn:up` / `sn:down` / `sn:logs` | Manage the container |
+| `npm run sn:reset` | Restore seed data |
+| `npm run sn:local` | Run the mock without Docker |
+
+`GET http://localhost:8080/mock/health` lists tables and record counts. To use a real instance (e.g. a free PDI from developer.servicenow.com), change `SN_INSTANCE_URL` and credentials in `.env`. For webhooks from a real instance, expose Express with a tunnel (ngrok, Cloudflare Tunnel) and point the Outbound REST Message at it.
 
 ### Production
 

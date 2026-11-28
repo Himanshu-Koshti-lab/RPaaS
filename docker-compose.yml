@@ -1,0 +1,27 @@
+# Local ServiceNow stand-in for development.
+# ServiceNow itself has no Docker image; this mock emulates the APIs the app uses.
+services:
+  servicenow:
+    build: ./servicenow-mock
+    container_name: rpaas-servicenow
+    ports:
+      - "8080:8080"
+    environment:
+      SN_CLIENT_ID: ${SN_CLIENT_ID:-mock-client-id}
+      SN_CLIENT_SECRET: ${SN_CLIENT_SECRET:-mock-client-secret}
+      SN_ADMIN_USER: admin
+      SN_ADMIN_PASSWORD: admin
+      SN_TOKEN_TTL: "1800"
+      # Business-Rule emulation: POSTs signed change events to the Express app on the host
+      WEBHOOK_URL: http://host.docker.internal:4000/webhooks/servicenow
+      WEBHOOK_SECRET: ${SN_WEBHOOK_SECRET:-shared-secret-for-hmac}
+      PUBLIC_URL: http://localhost:8080
+      MOCK_LATENCY_MS: "0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - servicenow-data:/data
+    restart: unless-stopped
+
+volumes:
+  servicenow-data:
