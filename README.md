@@ -4,6 +4,107 @@ An end-to-end plan and reference implementation for managing ServiceNow records 
 
 ---
 
+## Quick Start
+
+### Prerequisites
+
+- Node.js 20+ and npm
+- Docker with Compose (your user must be in the `docker` group: `sudo usermod -aG docker $USER`, then log out and back in)
+
+### Start the application
+
+```bash
+git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git
+cd RPaaS
+cp .env.example .env     # defaults already point at the local ServiceNow mock
+npm install
+npm run sn:up            # start local ServiceNow (Docker) on http://localhost:8080
+npm run dev              # start Express (:4000) + React (:5173)
+```
+
+Open **http://localhost:5173** and sign in.
+
+No Docker? Run `npm run sn:local` in a separate terminal instead of `npm run sn:up`.
+
+### Login details
+
+**App sign-in** (development sign-in by email, no password):
+
+| Email | Name |
+|---|---|
+| `abel.tuter@example.com` | Abel Tuter |
+| `beth.anglin@example.com` | Beth Anglin |
+| `david.loo@example.com` | David Loo |
+| `admin@example.com` | System Administrator |
+
+**Local ServiceNow mock** (http://localhost:8080):
+
+| What | Value |
+|---|---|
+| OAuth client ID / secret | `mock-client-id` / `mock-client-secret` |
+| OAuth token URL | `POST http://localhost:8080/oauth_token.do` |
+| Basic auth user / password | `admin` / `admin` |
+| Webhook HMAC secret | `shared-secret-for-hmac` |
+| Status page | http://localhost:8080/mock/health |
+
+These are local development credentials only. Use real secrets from a vault for any shared or production instance.
+
+### URLs and ports
+
+| Service | URL |
+|---|---|
+| React app (dev, HMR) | http://localhost:5173 |
+| Express API | http://localhost:4000/api |
+| API health / ServiceNow health | http://localhost:4000/api/health · http://localhost:4000/api/health/servicenow |
+| ServiceNow mock | http://localhost:8080 |
+
+### Common commands
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start server + client with auto-reload |
+| `npm run sn:up` / `npm run sn:down` | Start / stop the ServiceNow mock container |
+| `npm run sn:logs` | Follow ServiceNow mock logs (incl. webhook deliveries) |
+| `npm run sn:reset` | Restore the mock's seed data |
+| `npm test` | Run tests |
+| `npm run typecheck` | Type-check server and client |
+| `npm run build && npm start` | Production build, served on http://localhost:4000 |
+
+### Try it
+
+```bash
+# Get a token from the mock and query incidents directly
+TOKEN=$(curl -s -X POST http://localhost:8080/oauth_token.do \
+  -d grant_type=client_credentials -d client_id=mock-client-id -d client_secret=mock-client-secret \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).access_token')
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/now/table/incident?sysparm_fields=number,short_description,state&sysparm_display_value=true"
+```
+
+### Using a real ServiceNow instance
+
+Get a free Personal Developer Instance at developer.servicenow.com, set it up as described in [Section 4](#4-servicenow-setup-instance-side), and update `.env`:
+
+```bash
+SN_INSTANCE_URL=https://devXXXXX.service-now.com
+SN_CLIENT_ID=<from Application Registry>
+SN_CLIENT_SECRET=<from Application Registry>
+SN_GRANT_TYPE=password            # or client_credentials if enabled on the instance
+SN_USERNAME=<integration user>
+SN_PASSWORD=<integration user password>
+```
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `permission denied ... docker.sock` | Add yourself to the `docker` group (see Prerequisites) |
+| Sign-in says "No active ServiceNow user" | Use one of the emails above; run `npm run sn:reset` if you changed the data |
+| `/api/health/servicenow` returns 503 | The mock isn't running: `npm run sn:up` or `npm run sn:local` |
+| Live updates don't appear | Express must be on port 4000 for the mock's webhook to reach it; check `npm run sn:logs` |
+
+---
+
 ## 1. Goals
 
 | Goal | Description |
