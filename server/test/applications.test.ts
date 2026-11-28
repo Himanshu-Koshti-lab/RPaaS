@@ -84,3 +84,23 @@ describe('sniffImage', () => {
     expect(sniffImage(Buffer.alloc(0))).toBeNull();
   });
 });
+
+import { windowStartsInFuture } from '../src/applications/store';
+
+describe('release window must be in the future', () => {
+  const now = Date.parse('2026-11-28T15:30:00Z'); // 21:00 in Asia/Kolkata
+  it('rejects a window earlier today that has already started', () => {
+    expect(windowStartsInFuture({ start: '2026-11-28T10:00', timezone: 'Asia/Kolkata' }, now)).toBe(false);
+    expect(windowStartsInFuture({ start: '2026-11-28T21:00', timezone: 'Asia/Kolkata' }, now)).toBe(false);
+  });
+  it('accepts a later time today and future dates', () => {
+    expect(windowStartsInFuture({ start: '2026-11-28T21:01', timezone: 'Asia/Kolkata' }, now)).toBe(true);
+    expect(windowStartsInFuture({ start: '2026-11-29T10:00', timezone: 'Asia/Kolkata' }, now)).toBe(true);
+  });
+  it('judges "today" in the release timezone', () => {
+    // 10:00 on 28 Nov in New York is 15:00 UTC: already passed at 15:30 UTC
+    expect(windowStartsInFuture({ start: '2026-11-28T10:00', timezone: 'America/New_York' }, now)).toBe(false);
+    // 11:00 on 28 Nov in New York is 16:00 UTC: still ahead
+    expect(windowStartsInFuture({ start: '2026-11-28T11:00', timezone: 'America/New_York' }, now)).toBe(true);
+  });
+});

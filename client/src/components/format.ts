@@ -48,3 +48,24 @@ export const compareVersions = (a: string, b: string) => {
   for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
   return 0;
 };
+
+/** Wall-clock time ("2026-12-15T10:00") in a timezone → UTC ISO string (mirrors the server). */
+export function zonedToUtc(local: string, timeZone: string): string {
+  const offset = (instant: number) => {
+    const p = new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(new Date(instant));
+    const n = (t: string) => Number(p.find((x) => x.type === t)!.value);
+    return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - Math.floor(instant / 1000) * 1000;
+  };
+  const [d, t] = local.split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = t.split(':').map(Number);
+  const wall = Date.UTC(y, mo - 1, da, h, mi);
+  let utc = wall - offset(wall);
+  utc = wall - offset(utc);
+  return new Date(utc).toISOString();
+}
+
+/** Today's date (YYYY-MM-DD) in a timezone */
+export const todayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

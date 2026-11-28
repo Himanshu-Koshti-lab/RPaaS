@@ -122,7 +122,7 @@ flowchart LR
 ```
 
 1. **Register the application** under Applications → Register application. Enter the owner, repository, ServiceNow settings and environments.
-2. **Create a release** from the application page. Enter the version, rollback version, date and window (default 10:00–14:00), timezone and notes.
+2. **Create a release** from the application page. Enter the version, rollback version, date and window (default 10:00–14:00), timezone and notes. The window must start in the future, judged in the release timezone: a window that has already started is refused.
 3. **Upload DEV evidence:** screenshots of the build, deployment and smoke checks.
 4. **Upload QA evidence:** screenshots of test runs and sign-off.
 5. **Raise the RFC.** It's only needed when the application has a `prod` environment. Enter the justification, implementation plan, test plan, risk and impact, and choose **two approvers**; everything else is filled in from the release. You are recorded as the person who raised it.
