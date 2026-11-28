@@ -85,6 +85,41 @@ These are local development values only.
 
 ## How a release works
 
+From registering an application to a completed release, including the ServiceNow RFC and its two approvals:
+
+```mermaid
+flowchart TD
+    A(["Register application<br/>owner · repository · ServiceNow settings · environments"])
+    A --> B["Create release<br/>version · rollback version · window, default 10:00–14:00"]
+    B --> C["Upload DEV evidence"]
+    B --> D["Upload QA evidence"]
+    C --> E{"Deploys to prod?"}
+    D --> E
+
+    E -- "No" --> F["No RFC needed:<br/>deploy in the release window"]
+    F --> Z(["Release complete"])
+
+    E -- "Yes" --> H["Raise RFC<br/>choose 2 approvers · evidence attached · raised by you"]
+
+    subgraph SN["ServiceNow RFC · managed from the release page and the RFCs page"]
+        H --> I["Authorize<br/>waiting for 2 approvals"]
+        I --> J{"Each approver<br/>decides, with a comment"}
+        J -- "both approve" --> L["Scheduled"]
+        J -- "one rejects" --> K["Back to New"]
+        K -- "request approval again" --> I
+        L --> M["Implement<br/>deploy in the release window"]
+        M --> N["Review · optional"]
+        M --> O["Close RFC<br/>Successful · with issues · Unsuccessful"]
+        N --> O
+        X["Any open RFC can be canceled, with a reason"]
+    end
+
+    O --> Y(["Release complete<br/>next step: None"])
+
+    classDef note fill:#fff8e1,stroke:#e0b100,stroke-dasharray:4 3,color:#5c4500
+    class X note
+```
+
 1. **Register the application** under Applications → Register application. Enter the owner, repository, ServiceNow settings and environments.
 2. **Create a release** from the application page. Enter the version, rollback version, date and window (default 10:00–14:00), timezone and notes.
 3. **Upload DEV evidence:** screenshots of the build, deployment and smoke checks.
