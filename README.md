@@ -88,7 +88,7 @@ These are local development values only.
 From registering an application to a completed release, including the ServiceNow RFC and its two approvals:
 
 ```mermaid
-flowchart TD
+flowchart LR
     A(["Register application<br/>owner · repository · ServiceNow settings · environments"])
     A --> B["Create release<br/>version · rollback version · window, default 10:00–14:00"]
     B --> C["Upload DEV evidence"]
@@ -102,6 +102,7 @@ flowchart TD
     E -- "Yes" --> H["Raise RFC<br/>choose 2 approvers · evidence attached · raised by you"]
 
     subgraph SN["ServiceNow RFC · managed from the release page and the RFCs page"]
+        direction LR
         H --> I["Authorize<br/>waiting for 2 approvals"]
         I --> J{"Each approver<br/>decides, with a comment"}
         J -- "both approve" --> L["Scheduled"]
