@@ -44,7 +44,7 @@ export function Applications() {
           <div className="app-grid">
             {items.map((a) => {
               const upcoming = a.releases.find((r) => r.releaseWindow.status !== 'completed');
-              const step = upcoming && nextStep({ needsRfc: a.needsRfc, evidence: upcoming.evidence, requestForChange: upcoming.requestForChange, rfcState: upcoming.rfc?.state, rfcStateLabel: upcoming.rfc?.stateLabel, window: upcoming.releaseWindow.status });
+              const step = upcoming && nextStep({ needsRfc: a.needsRfc, evidence: upcoming.evidence, requestForChange: upcoming.requestForChange, rfcState: upcoming.rfc?.state, rfcStateLabel: upcoming.rfc?.stateLabel, approvals: upcoming.rfc?.approvals, window: upcoming.releaseWindow.status });
               return (
                 <Link key={a.id} className="card app-card" to={`/applications/${a.id}`}>
                   <div className="app-card-head">

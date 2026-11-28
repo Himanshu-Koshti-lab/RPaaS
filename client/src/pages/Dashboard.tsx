@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useReleaseRows } from '../hooks/useApplications';
 import { RfcBadge, WindowBadge } from '../components/ReleaseBadges';
+import { ApprovalBadge } from '../components/Approvals';
 import { Banner, EmptyState, ErrorState, Loading, PageHeader } from '../components/ui';
 import { formatInZone, formatRelative } from '../components/format';
 import { nextStep } from '../components/releaseStatus';
@@ -10,7 +11,7 @@ import type { ReleaseRow } from '../api/types';
 type Filter = 'active' | 'attention' | 'upcoming' | 'in_progress' | 'completed' | 'all';
 
 const stepOf = (r: ReleaseRow) =>
-  nextStep({ needsRfc: r.needsRfc, evidence: r.evidence, requestForChange: r.requestForChange, rfcState: r.rfc?.state, rfcStateLabel: r.rfc?.stateLabel, window: r.releaseWindow.status });
+  nextStep({ needsRfc: r.needsRfc, evidence: r.evidence, requestForChange: r.requestForChange, rfcState: r.rfc?.state, rfcStateLabel: r.rfc?.stateLabel, approvals: r.rfc?.approvals, window: r.releaseWindow.status });
 
 export function Dashboard() {
   const { data, isLoading, error, refetch } = useReleaseRows();
@@ -77,7 +78,7 @@ export function Dashboard() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Application</th><th>Release</th><th>Release window</th><th>Evidence</th><th>RFC</th><th>Next step</th></tr>
+                <tr><th>Application</th><th>Release</th><th>Release window</th><th>Evidence</th><th>RFC</th><th>Raised by</th><th>Approval</th><th>Next step</th></tr>
               </thead>
               <tbody>
                 {shown.map((r) => {
@@ -107,12 +108,14 @@ export function Dashboard() {
                           : r.requestForChange ? <><div>{r.rfc ? <Link to={`/rfcs/${r.rfc.sys_id}`} onClick={(e) => e.stopPropagation()}>{r.requestForChange}</Link> : r.requestForChange}</div><RfcBadge state={r.rfc?.state} label={r.rfc?.stateLabel} /></>
                           : <span className="muted">—</span>}
                       </td>
+                      <td className="small">{r.rfc?.raisedBy || <span className="muted">—</span>}</td>
+                      <td>{r.needsRfc ? <ApprovalBadge summary={r.rfc?.approvals} /> : <span className="muted small">—</span>}</td>
                       <td><span className={`badge badge-${step.tone}`}>{step.label}</span></td>
                     </tr>
                   );
                 })}
                 {shown.length === 0 && (
-                  <tr><td colSpan={6}><div className="state" style={{ padding: '1.5rem' }}>No releases in this view.</div></td></tr>
+                  <tr><td colSpan={8}><div className="state" style={{ padding: '1.5rem' }}>No releases in this view.</div></td></tr>
                 )}
               </tbody>
             </table>

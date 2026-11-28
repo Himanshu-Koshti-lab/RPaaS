@@ -1,16 +1,17 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  attachmentUrl, useRfcActivity, useRfcApproval, useRfcAssign, useRfcAttachments, useRfcComment, useRfcRecord, useRfcTransition,
+  attachmentUrl, useRfcActivity, useRfcAssign, useRfcAttachments, useRfcComment, useRfcRecord, useRfcTransition,
 } from '../hooks/useChanges';
 import { useUsers } from '../hooks/useMeta';
 import { RfcBadge } from '../components/ReleaseBadges';
+import { ApprovalsPanel } from '../components/Approvals';
 import { ApiErrors, Banner, ErrorState, Loading, PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { formatSnDate } from '../components/format';
 import { APPROVAL_TONE, CLOSE_CODES, LIFECYCLE, NEXT_ACTION, releaseLink, stateLabel } from '../components/rfc';
 
-type Panel = null | 'close' | 'cancel' | 'reject';
+type Panel = null | 'close' | 'cancel';
 
 export function RfcDetail() {
   const { id = '' } = useParams();
@@ -20,7 +21,6 @@ export function RfcDetail() {
   const attachments = useRfcAttachments(id);
   const users = useUsers();
   const transition = useRfcTransition(id);
-  const approval = useRfcApproval(id);
   const assign = useRfcAssign(id);
   const comment = useRfcComment(id);
 
@@ -50,21 +50,13 @@ export function RfcDetail() {
   const rel = releaseLink(c.correlation_id?.value);
   const steps = LIFECYCLE[type] ?? LIFECYCLE.normal;
   const currentIdx = steps.indexOf(state);
-  const busy = transition.isPending || approval.isPending;
-  const actionError = transition.error ?? approval.error ?? assign.error;
+  const busy = transition.isPending;
+  const actionError = transition.error ?? assign.error;
 
   const move = (to: string, extra: { close_code?: string; close_notes?: string } = {}) =>
     transition.mutate({ to, ...extra }, {
       onSuccess: (rec) => {
         toast(`${rec.number.display_value} moved to ${rec.state.display_value}`);
-        setPanel(null);
-      },
-    });
-
-  const decide = (decision: 'approved' | 'rejected') =>
-    approval.mutate({ decision, comment: notes }, {
-      onSuccess: (rec) => {
-        toast(decision === 'approved' ? `${rec.number.display_value} approved and scheduled` : `${rec.number.display_value} rejected and sent back to New`);
         setPanel(null);
       },
     });
@@ -93,12 +85,7 @@ export function RfcDetail() {
         actions={open && (
           <>
             <button className="secondary" disabled={busy} onClick={() => setPanel(panel === 'cancel' ? null : 'cancel')}>Cancel RFC</button>
-            {awaitingApproval ? (
-              <>
-                <button className="secondary" disabled={busy} onClick={() => setPanel(panel === 'reject' ? null : 'reject')}>Reject</button>
-                <button disabled={busy} onClick={() => decide('approved')}>Approve</button>
-              </>
-            ) : c.can_close ? (
+            {awaitingApproval ? null : c.can_close ? (
               <>
                 {next && next !== '3' && (
                   <button className="secondary" disabled={busy} onClick={() => move(next)}>{NEXT_ACTION[next] ?? `Move to ${stateLabel(next)}`}</button>
@@ -122,29 +109,24 @@ export function RfcDetail() {
               <li key={s} className={`${i < currentIdx || state === '3' ? 'done' : ''} ${i === currentIdx && state !== '3' ? 'current' : ''}`}>
                 <span className="dot">{i < currentIdx || state === '3' ? '✓' : i + 1}</span>
                 <span className="label">{stateLabel(s)}</span>
-                <span className="desc">{i === currentIdx && state !== '3' ? (s === '-3' ? 'Waiting for approval' : s === '-1' ? 'Current · can close' : 'Current') : s === '3' && state === '3' ? CLOSE_CODES.find((o) => o.value === c.close_code?.value)?.label ?? field('close_code') : ''}</span>
+                <span className="desc">{i === currentIdx && state !== '3' ? (s === '-3' ? (c.approval_summary?.total ? `${c.approval_summary.approved} of ${c.approval_summary.total} approved` : 'Waiting for approval') : s === '-1' ? 'Current · can close' : 'Current') : s === '3' && state === '3' ? CLOSE_CODES.find((o) => o.value === c.close_code?.value)?.label ?? field('close_code') : ''}</span>
               </li>
             ))}
           </ol>
         )}
-        {awaitingApproval && open && panel !== 'reject' && (
-          <div style={{ marginTop: '1rem' }}>
-            <Banner tone="info">This RFC is waiting for approval. Approving schedules it; rejecting sends it back to New.</Banner>
-          </div>
-        )}
+
       </section>
 
-      {panel === 'reject' && (
-        <form ref={panelRef} className="card form" style={{ borderColor: 'var(--danger)' }} onSubmit={(e) => (e.preventDefault(), decide('rejected'))}>
-          <h3>Reject {c.number.display_value}</h3>
-          <label className="required"><span>Reason</span>
-            <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} required autoFocus placeholder="Why is this change rejected?" />
-          </label>
-          <div className="actions">
-            <button type="button" className="secondary" onClick={() => setPanel(null)}>Back</button>
-            <button disabled={busy}>Reject RFC</button>
+      {(awaitingApproval || (c.approvals?.length ?? 0) > 0) && (
+        <section className="card">
+          <div className="section-head">
+            <h3>Approvals</h3>
+            {awaitingApproval && <span className="badge badge-warn">Waiting for approval</span>}
           </div>
-        </form>
+          <ApprovalsPanel changeId={id} number={c.number.display_value} awaiting={awaitingApproval}
+            approvals={c.approvals ?? []} summary={c.approval_summary} />
+          {awaitingApproval && <p className="muted small" style={{ marginTop: '.75rem' }}>When every approver approves, the RFC moves to Scheduled; a rejection sends it back to New.</p>}
+        </section>
       )}
       {panel === 'close' && (
         <form ref={panelRef} className="card form" style={{ borderColor: 'var(--accent)' }} onSubmit={(e) => (e.preventDefault(), move('3', { close_code: closeCode, close_notes: notes }))}>

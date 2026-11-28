@@ -38,7 +38,7 @@ export function ApplicationDetail() {
               <thead><tr><th>Release</th><th>Planned</th><th>Window</th><th>RFC</th><th>Next step</th></tr></thead>
               <tbody>
                 {app.releases.map((r) => {
-                  const step = nextStep({ needsRfc: app.needsRfc, evidence: r.evidence, requestForChange: r.requestForChange, rfcState: r.rfc?.state, rfcStateLabel: r.rfc?.stateLabel, window: r.releaseWindow.status });
+                  const step = nextStep({ needsRfc: app.needsRfc, evidence: r.evidence, requestForChange: r.requestForChange, rfcState: r.rfc?.state, rfcStateLabel: r.rfc?.stateLabel, approvals: r.rfc?.approvals, window: r.releaseWindow.status });
                   const to = `/${app.id}/release/v${r.version}`;
                   return (
                     <tr key={r.version} className="clickable" onClick={() => nav(to)}>

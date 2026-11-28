@@ -16,7 +16,7 @@ export const stateLabel = (v: string) => RFC_STATES.find((s) => s.value === v)?.
 export const LIFECYCLE: Record<string, string[]> = {
   normal: ['-5', '-4', '-3', '-2', '-1', '0', '3'],
   emergency: ['-5', '-3', '-2', '-1', '0', '3'],
-  standard: ['-5', '-2', '-1', '0', '3'],
+  standard: ['-5', '-3', '-2', '-1', '0', '3'],
 };
 
 export const NEXT_ACTION: Record<string, string> = {

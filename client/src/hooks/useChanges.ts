@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { http } from '../api/http';
-import type { Paged, SnRecord } from '../api/types';
+import type { Approval, ApprovalSummary, Paged, SnRecord } from '../api/types';
 
 export type RfcFilter = { state?: string; q?: string; page?: number; source?: 'rpaas' | 'all' };
-export type RfcRecord = SnRecord & { next_state?: string | null; can_close?: boolean };
+export type RfcRecord = SnRecord & { next_state?: string | null; can_close?: boolean; approvals?: Approval[]; approval_summary?: ApprovalSummary };
 export type RfcAttachment = { sys_id: string; file_name: string; content_type: string; size_bytes: number; created_on: string };
 
 // Query keys match ServiceNow table names so live updates (SSE) for change_request refresh them

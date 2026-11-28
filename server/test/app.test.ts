@@ -48,9 +48,10 @@ describe('RFC lifecycle', () => {
     expect(nextState('normal', STATE.SCHEDULED)).toBe(STATE.IMPLEMENT);
     expect(nextState('normal', STATE.REVIEW)).toBe(STATE.CLOSED);
   });
-  it('skips assessment for emergency and approval for standard changes', () => {
+  it('skips assessment for emergency and standard changes, but every type needs approval', () => {
     expect(nextState('emergency', STATE.NEW)).toBe(STATE.AUTHORIZE);
-    expect(nextState('standard', STATE.NEW)).toBe(STATE.SCHEDULED);
+    expect(nextState('standard', STATE.NEW)).toBe(STATE.AUTHORIZE);
+    expect(nextState('standard', STATE.AUTHORIZE)).toBeUndefined();
   });
   it('can be closed once implementation is done (Implement or Review)', () => {
     expect([STATE.NEW, STATE.ASSESS, STATE.AUTHORIZE, STATE.SCHEDULED].some(canClose)).toBe(false);
@@ -65,5 +66,23 @@ describe('RFC lifecycle', () => {
   it('requires sign-in for RFC endpoints', async () => {
     await request(app).get('/api/changes').expect(401);
     await request(app).post(`/api/changes/${'a'.repeat(32)}/approval`).send({ decision: 'approved' }).expect(401);
+  });
+});
+
+import { summarize } from '../src/servicenow/approvals';
+
+describe('RFC approvals', () => {
+  const ap = (state: 'requested' | 'approved' | 'rejected' | 'not_required', name = 'A') => ({ state, approver: { sys_id: name, name } });
+  it('waits until every approver approves', () => {
+    expect(summarize([ap('requested', 'A'), ap('requested', 'B')])).toMatchObject({ status: 'requested', approved: 0, pending: 2, total: 2 });
+    expect(summarize([ap('approved', 'A'), ap('requested', 'B')])).toMatchObject({ status: 'requested', approved: 1, pending: 1 });
+    expect(summarize([ap('approved', 'A'), ap('approved', 'B')])).toMatchObject({ status: 'approved', approved: 2, pending: 0 });
+  });
+  it('is rejected by any single rejection', () => {
+    expect(summarize([ap('approved', 'A'), ap('rejected', 'Beth')])).toMatchObject({ status: 'rejected', rejectedBy: 'Beth' });
+    expect(summarize([ap('rejected', 'Abel'), ap('not_required', 'B')])).toMatchObject({ status: 'rejected', rejected: 1, pending: 0 });
+  });
+  it('reports none when there are no approval records', () => {
+    expect(summarize([])).toMatchObject({ status: 'none', total: 0 });
   });
 });

@@ -247,3 +247,11 @@ dl.grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   dl.grid dd { margin-bottom: .5rem; }
 }
 @media (max-width: 900px) { .steps { grid-template-columns: 1fr 1fr !important; } }
+
+/* approvals */
+.approver-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.approver-list li { display: grid; grid-template-columns: 34px 1fr auto; gap: .75rem; align-items: center; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 8px; }
+.approver-list .avatar { width: 34px; height: 34px; }
+.approver-list .who { min-width: 0; display: grid; gap: .1rem; }
+.approvals { display: grid; gap: .75rem; }
+.approvals .decide { border-top: 1px solid var(--border); padding-top: .75rem; }
