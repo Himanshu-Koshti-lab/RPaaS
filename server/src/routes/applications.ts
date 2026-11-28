@@ -62,7 +62,11 @@ async function resolve(raw: unknown): Promise<{ app: Application; release: Relea
 const sortedReleases = (app: Application) => [...app.releases].sort((a, b) => compareVersions(b.version, a.version));
 
 /** Look up the ServiceNow state of a set of RFC numbers in one call. */
-type RfcState = { sys_id: string; state: string; stateLabel: string; approval: string; raisedBy: string; approvals: ApprovalSummary };
+type RfcState = {
+  sys_id: string; state: string; stateLabel: string; approval: string; raisedBy: string; approvals: ApprovalSummary;
+  /** Who is asked to approve and where each stands (for "waiting for your approval") */
+  approvers: { sys_id: string; name: string; state: string }[];
+};
 
 /** State, raiser and approval progress of a set of RFC numbers, in two ServiceNow calls. */
 async function rfcStates(numbers: string[]) {
@@ -75,6 +79,7 @@ async function rfcStates(numbers: string[]) {
     map.set(c.number.value, {
       sys_id: c.sys_id.value, state: c.state.value, stateLabel: c.state.display_value, approval: c.approval.display_value,
       raisedBy: c.requested_by.display_value || '', approvals: summarize(approvals.get(c.sys_id.value) ?? []),
+      approvers: (approvals.get(c.sys_id.value) ?? []).map((a) => ({ sys_id: a.approver.sys_id, name: a.approver.name, state: a.state })),
     });
   }
   return map;

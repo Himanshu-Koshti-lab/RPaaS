@@ -73,7 +73,10 @@ export type ApprovalState = 'requested' | 'approved' | 'rejected' | 'not_require
 export type Approval = { sys_id: string; approver: { sys_id: string; name: string }; state: ApprovalState; comment: string; decided_on: string };
 export type ApprovalSummary = { status: 'none' | 'requested' | 'approved' | 'rejected'; total: number; approved: number; rejected: number; pending: number; rejectedBy?: string };
 
-export type RfcState = { sys_id: string; state: string; stateLabel: string; approval: string; raisedBy: string; approvals: ApprovalSummary };
+export type RfcState = {
+  sys_id: string; state: string; stateLabel: string; approval: string; raisedBy: string; approvals: ApprovalSummary;
+  approvers: { sys_id: string; name: string; state: ApprovalState }[];
+};
 
 export type ReleaseRow = {
   appId: string;
