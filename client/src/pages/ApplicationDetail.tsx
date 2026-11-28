@@ -3,7 +3,7 @@ import { useApplication } from '../hooks/useApplications';
 import { EmptyState, ErrorState, Loading, PageHeader } from '../components/ui';
 import { WindowBadge } from '../components/ReleaseBadges';
 import { formatDate, formatInZone } from '../components/format';
-import { nextStep } from '../components/releaseStatus';
+import { deployStatus, nextStep } from '../components/releaseStatus';
 
 export function ApplicationDetail() {
   const { appId = '' } = useParams();
@@ -35,11 +35,12 @@ export function ApplicationDetail() {
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Release</th><th>Planned</th><th>Window</th><th>RFC</th><th>Next step</th></tr></thead>
+              <thead><tr><th>Release</th><th>Planned</th><th>Window</th><th>RFC</th><th>Deployment</th><th>Next step</th></tr></thead>
               <tbody>
                 {app.releases.map((r) => {
                   const step = nextStep({ needsRfc: app.needsRfc, evidence: r.evidence, requestForChange: r.requestForChange, rfcState: r.rfc?.state, rfcStateLabel: r.rfc?.stateLabel, approvals: r.rfc?.approvals, window: r.releaseWindow.status });
                   const to = `/${app.id}/release/v${r.version}`;
+                  const dep = deployStatus({ needsRfc: app.needsRfc, requestForChange: r.requestForChange, rfc: r.rfc, window: r.releaseWindow.status });
                   return (
                     <tr key={r.version} className="clickable" onClick={() => nav(to)}>
                       <td><Link to={to} onClick={(e) => e.stopPropagation()}><strong>v{r.version}</strong></Link>
@@ -47,7 +48,13 @@ export function ApplicationDetail() {
                       <td>{formatDate(r.plannedDate)}
                         <div className="muted small">{formatInZone(r.releaseWindow.startUtc, r.releaseWindow.timezone)}</div></td>
                       <td><WindowBadge status={r.releaseWindow.status} /></td>
-                      <td>{r.requestForChange || <span className="muted">{app.needsRfc ? '—' : 'Not required'}</span>}</td>
+                      <td>
+                        {r.requestForChange
+                          ? r.rfc ? <Link to={`/rfcs/${r.rfc.sys_id}`} onClick={(e) => e.stopPropagation()}>{r.requestForChange}</Link> : r.requestForChange
+                          : <span className="muted">{app.needsRfc ? '—' : 'Not required'}</span>}
+                        {r.rfc && <div className="muted small">{r.rfc.stateLabel}</div>}
+                      </td>
+                      <td title={dep.hint}><span className={`badge badge-${dep.tone}`}>{dep.tone === 'ok' ? '✓ ' : ''}{dep.label}</span></td>
                       <td><span className={`badge badge-${step.tone}`}>{step.label}</span></td>
                     </tr>
                   );

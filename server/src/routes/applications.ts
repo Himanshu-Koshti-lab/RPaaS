@@ -64,6 +64,8 @@ const sortedReleases = (app: Application) => [...app.releases].sort((a, b) => co
 /** Look up the ServiceNow state of a set of RFC numbers in one call. */
 type RfcState = {
   sys_id: string; state: string; stateLabel: string; approval: string; raisedBy: string; approvals: ApprovalSummary;
+  /** Outcome once closed: successful | successful_issues | unsuccessful */
+  closeCode: string;
   /** Who is asked to approve and where each stands (for "waiting for your approval") */
   approvers: { sys_id: string; name: string; state: string }[];
 };
@@ -73,12 +75,12 @@ async function rfcStates(numbers: string[]) {
   const map = new Map<string, RfcState>();
   const clean = numbers.filter((n) => /^[A-Z]+\d+$/.test(n));
   if (!clean.length) return map;
-  const { items } = await changes.list({ query: `numberIN${clean.join(',')}`, fields: 'sys_id,number,state,approval,requested_by', limit: clean.length });
+  const { items } = await changes.list({ query: `numberIN${clean.join(',')}`, fields: 'sys_id,number,state,approval,requested_by,close_code', limit: clean.length });
   const approvals = await approvalsFor((items as any[]).map((c) => c.sys_id.value));
   for (const c of items as any[]) {
     map.set(c.number.value, {
       sys_id: c.sys_id.value, state: c.state.value, stateLabel: c.state.display_value, approval: c.approval.display_value,
-      raisedBy: c.requested_by.display_value || '', approvals: summarize(approvals.get(c.sys_id.value) ?? []),
+      raisedBy: c.requested_by.display_value || '', closeCode: c.close_code?.value || '', approvals: summarize(approvals.get(c.sys_id.value) ?? []),
       approvers: (approvals.get(c.sys_id.value) ?? []).map((a) => ({ sys_id: a.approver.sys_id, name: a.approver.name, state: a.state })),
     });
   }
