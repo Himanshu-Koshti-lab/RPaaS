@@ -13,6 +13,7 @@ const schema = z.object({
   SN_PASSWORD: z.string().optional(),
   SN_WEBHOOK_SECRET: z.string().min(8),
   SN_TIMEOUT_MS: z.coerce.number().default(15000),
+  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, 'expected postgres://user:pass@host:port/db'),
 });
 
 const parsed = schema.safeParse(process.env);

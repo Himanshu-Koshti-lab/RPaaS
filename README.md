@@ -20,6 +20,7 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 - **Incidents:** list, search, create, comment on and resolve ServiceNow incidents.
 - **Live updates:** ServiceNow changes are pushed to the browser as they happen.
 - **Local ServiceNow:** a built-in stand-in runs in Docker, so you can develop without a ServiceNow instance.
+- **Postgres storage:** applications, releases, evidence details, sign-in sessions and an audit log are stored in PostgreSQL 17, which also runs in Docker. Tables are created automatically, and backup and restore are one command each.
 
 ## Screenshots
 
@@ -40,11 +41,12 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git && cd RPaaS
 cp .env.example .env     # defaults point at the local ServiceNow
 npm install
-npm run sn:up            # local ServiceNow in Docker on :8080
-npm run dev              # app on http://localhost:5173
+npm run up               # Postgres (:5432) and local ServiceNow (:8080) in Docker
+npm run db:import        # one-off: load the sample applications from application/*.json
+npm run dev              # app on http://localhost:5173 (creates the database tables on start)
 ```
 
-No Docker? Run `npm run sn:local` in a second terminal instead of `npm run sn:up`.
+Postgres needs Docker (or any Postgres 14+ that `DATABASE_URL` points to). The local ServiceNow can also run without Docker: `npm run sn:local`.
 
 Open **http://localhost:5173** and sign in.
 
@@ -58,6 +60,15 @@ Open **http://localhost:5173** and sign in.
 | `beth.anglin@example.com` | Beth Anglin |
 | `david.loo@example.com` | David Loo |
 | `admin@example.com` | System Administrator |
+
+**Postgres** (from `docker compose`):
+
+| | |
+|---|---|
+| Host / port | `localhost` / `5432` |
+| Database | `rpaas` |
+| User / password | `rpaas` / `rpaas-dev-password` (override with `POSTGRES_PASSWORD`) |
+| Connection URL | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
 
 **Local ServiceNow** (http://localhost:8080):
 
@@ -122,8 +133,16 @@ These application IDs are reserved because they clash with app URLs: `api`, `web
 
 ## Data
 
-- **Applications** are stored as one JSON file per application in `application/`. The format is in `templates/application.template.json`. You normally create and edit them through the UI, but files can also be added by hand; invalid files are skipped and listed on the Applications page.
-- **Evidence images** are stored in `evidence/<app-id>/<version>/dev|qa/`, which git ignores.
+| Data | Stored in |
+|---|---|
+| Applications, environments, releases | Postgres |
+| Evidence details (file name, type, size, uploader) | Postgres |
+| Evidence image files | Disk: `evidence/<app-id>/<version>/dev\|qa/` (git-ignored); also attached to the RFC in ServiceNow |
+| Who changed what | Postgres audit log, readable at `/api/applications/<app-id>/activity` |
+| Sign-in sessions | Postgres, so restarts don't sign people out |
+| Incidents, RFCs, users, groups | ServiceNow (read live, not copied) |
+
+### Application fields
 
 | Field | Meaning |
 |---|---|
@@ -131,8 +150,97 @@ These application IDs are reserved because they clash with app URLs: `api`, `web
 | `version`, `status` | Version currently in prod; active, deprecated or retired |
 | `owner`, `repository`, `tags` | Ownership and code location |
 | `servicenow` | Configuration item, assignment group, change type and category used for the RFC |
-| `environments` | Name and URL of each environment. `requiresChangeRequest` is set automatically: true only for `prod` |
-| `releases` | Each release has its version, planned date, rollback version, release window (start, end, timezone), notes, `requestForChange` (RFC number) and `evidence` |
+| `environments` | Name and URL of each environment. An RFC is required only for `prod` |
+| `releases` | Each release has its version, planned date, rollback version, release window (start, end, timezone), notes, RFC number and evidence |
+
+---
+
+## Postgres
+
+RPaaS uses **PostgreSQL 17** (`postgres:17-alpine`), started by `docker compose` as the `postgres` service (container `rpaas-postgres`). Its data lives in the Docker volume `rpaas_postgres-data`, so it survives container restarts and rebuilds. The app connects through `DATABASE_URL` in `.env`.
+
+### Tables
+
+| Table | Holds | Notes |
+|---|---|---|
+| `applications` | One row per application: details, owner, repository, ServiceNow settings, tags | `id` must be lowercase letters, digits and dashes |
+| `environments` | Each application's environments, in order | `requires_rfc` is computed by the database: true only for `prod` |
+| `releases` | One row per release: planned date, rollback version, notes, RFC number | The window is stored both as entered (local time plus timezone) and as exact instants, used for sorting |
+| `evidence` | Details of each DEV/QA image | Deleted automatically with its release |
+| `audit_log` | Who did what and when: registrations, edits, releases, evidence, RFCs | Includes extra details for each action |
+| `session` | Sign-in sessions | Expired sessions are removed every 15 minutes |
+| `schema_migrations` | Which migrations have run | |
+
+**Rules the database enforces:**
+- the release window must end after it starts;
+- the rollback version must differ from the release version;
+- each release needs at least one note;
+- an RFC number can belong to only one release;
+- application IDs and evidence types must be valid.
+
+Deleting an application removes its environments, releases and evidence details.
+
+### Migrations
+
+- Tables are created and updated **automatically when the server starts**. You can also run `npm run db:migrate`.
+- Migrations are numbered, run in order, and are recorded in `schema_migrations`.
+- A lock makes sure only one server applies them, even if several start at once.
+- To change the schema, add a new migration in `server/src/db/migrations.ts`. Never edit one that has already been released.
+
+### Importing JSON files
+
+`application/*.json` files (format in `templates/application.template.json`) are no longer read by the app. They're used only for importing:
+
+| Command | What it does |
+|---|---|
+| `npm run db:import` | Adds applications that aren't in the database yet; existing ones are skipped |
+| `npm run db:import -- --replace` | Also overwrites applications that already exist |
+
+Every import is recorded in the audit log. `APPLICATIONS_DIR` changes the folder it reads from.
+
+### Connecting
+
+| Tool | How |
+|---|---|
+| SQL shell | `npm run db:psql` |
+| GUI (DBeaver, pgAdmin, TablePlus, DataGrip) | Host `localhost`, port `5432`, database `rpaas`, user `rpaas`, password `rpaas-dev-password` |
+| Health check | http://localhost:4000/api/health/db |
+
+### Backup and restore
+
+| Command | What it does |
+|---|---|
+| `npm run db:backup` | Writes a full SQL dump to `backups/rpaas-<date>-<time>.sql` (git-ignored) |
+| `npm run db:restore -- backups/<file>.sql` | Replaces the database contents with that dump |
+
+Backups don't include evidence image files. Back up the `evidence/` folder alongside them.
+
+### Starting over
+
+To delete all database data:
+1. Stop the app.
+2. Run `docker compose rm -sf postgres && docker volume rm rpaas_postgres-data`.
+3. Run `npm run db:up`. The tables are recreated when the server next starts.
+4. Run `npm run db:import` to load the sample applications again.
+
+**This permanently deletes all applications, releases and the audit log.** Take a backup first if you might need them.
+
+### Using your own Postgres
+
+Any PostgreSQL 14 or newer works, for example a managed service like RDS, Cloud SQL, Azure or Supabase.
+1. Create an empty database and a user that owns it.
+2. Set `DATABASE_URL` in `.env`. Add `?sslmode=require` if the provider requires SSL.
+3. Start the server. The tables are created automatically.
+4. Run `npm run db:import` if you have JSON files to load.
+
+### Database tests
+
+The repository tests need a database, and run only when `TEST_DATABASE_URL` is set. They use their own schema (`rpaas_test`) and delete it afterwards, so they never touch your data:
+
+| Command | |
+|---|---|
+| `npm test` | Runs the tests; database tests are skipped |
+| `TEST_DATABASE_URL=postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas npm test` | Runs all tests against the Docker Postgres |
 
 ---
 
@@ -171,7 +279,9 @@ Settings are read from `.env`; `.env.example` lists them all.
 | `SN_USERNAME`, `SN_PASSWORD` | Integration user, for the `password` grant | (empty) |
 | `SN_WEBHOOK_SECRET` | Secret for verifying ServiceNow notifications | mock value |
 | `SN_TIMEOUT_MS` | ServiceNow request timeout | `15000` |
-| `APPLICATIONS_DIR` | Where application files are stored | `./application` |
+| `DATABASE_URL` | Postgres connection | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
+| `POSTGRES_PASSWORD` | Password for the Docker Postgres (read by `docker compose`; keep `DATABASE_URL` in step) | `rpaas-dev-password` |
+| `APPLICATIONS_DIR` | Folder read by `npm run db:import` | `./application` |
 | `EVIDENCE_DIR` | Where evidence images are stored | `./evidence` |
 
 ## Commands
@@ -179,11 +289,17 @@ Settings are read from `.env`; `.env.example` lists them all.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the API (port 4000) and the web app (port 5173) with auto-reload |
+| `npm run up` | Start Postgres and the local ServiceNow in Docker |
+| `npm run db:up` / `npm run db:down` | Start or stop the Postgres container |
+| `npm run db:migrate` | Create or update the database tables |
+| `npm run db:import` | Load `application/*.json` into the database |
+| `npm run db:backup` / `npm run db:restore -- <file>` | Back up or restore the database |
+| `npm run db:psql` | Open a SQL shell on the Postgres container |
 | `npm run sn:up` / `npm run sn:down` | Start or stop the local ServiceNow container |
 | `npm run sn:logs` | Follow the local ServiceNow logs |
 | `npm run sn:reset` | Restore the local ServiceNow sample data |
 | `npm run sn:local` | Run the local ServiceNow without Docker |
-| `npm test` | Run the tests |
+| `npm test` | Run the tests (database tests run when `TEST_DATABASE_URL` is set) |
 | `npm run typecheck` | Type-check the server and client |
 | `npm run build` then `npm start` | Production build, served on one port (4000) |
 
@@ -196,7 +312,11 @@ Settings are read from `.env`; `.env.example` lists them all.
   - It stores application and release data, and pushes ServiceNow changes to the browser.
   - In production it also serves the built web app.
 - **Local ServiceNow** (`servicenow-mock/`): the Docker stand-in described above.
-- **Data:** `application/` holds the application files, `templates/` the file template, and `evidence/` the uploaded images. `docs/screenshots/` holds the README images.
+- **Postgres:**
+  - `server/src/db/` holds the connection, transactions, versioned migrations and the JSON import.
+  - `server/src/applications/repository.ts` reads and writes applications.
+  - Each change is saved in a single transaction, under a database lock, so several servers can run safely.
+- **Files:** `evidence/` holds uploaded images, `application/` and `templates/` the JSON import files, and `docs/screenshots/` the README images.
 
 ## Security
 
@@ -205,8 +325,9 @@ Settings are read from `.env`; `.env.example` lists them all.
 - ServiceNow notifications are rejected unless their signature matches the shared secret.
 - Evidence must be a real image, and it can only be viewed by signed-in users.
 - Requests are rate-limited and security headers are set.
+- Database queries are parameterised. The database itself also enforces the main rules, so bad data can't get in even through another route.
 
-**Before production:** replace the development email sign-in with single sign-on, keep secrets in a vault, and use Redis for sessions and live updates if you run more than one server.
+**Before production:** replace the development email sign-in with single sign-on, keep secrets (including the database password) in a vault, move evidence images to object storage such as S3, and use Redis for live updates if you run more than one server.
 
 ## Troubleshooting
 
@@ -214,6 +335,10 @@ Settings are read from `.env`; `.env.example` lists them all.
 |---|---|
 | `permission denied … docker.sock` | Add your user to the `docker` group (see Quick start) |
 | "No active ServiceNow user" at sign-in | Use one of the emails above; run `npm run sn:reset` if the data was changed |
+| Server exits with "Could not prepare the database" | Postgres isn't running: `npm run db:up`, then check `DATABASE_URL` in `.env` |
+| Port 5432 is already in use | Another Postgres is running. Stop it, or change the published port in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in `DATABASE_URL` |
+| `password authentication failed for user "rpaas"` | `POSTGRES_PASSWORD` only takes effect when the volume is first created. Use the original password, or start over (see Postgres → Starting over) |
+| Applications page is empty after switching to Postgres | Run `npm run db:import` to load `application/*.json` |
 | `/api/health/servicenow` returns 503 | Local ServiceNow isn't running: `npm run sn:up` or `npm run sn:local` |
 | Live updates don't appear | The API must run on port 4000 for local ServiceNow notifications to reach it; check `npm run sn:logs` |
 | Raise RFC is disabled | Upload both DEV and QA evidence first. An application with no `prod` environment doesn't need an RFC |

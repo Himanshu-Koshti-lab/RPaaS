@@ -7,6 +7,9 @@ import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import pinoHttp from 'pino-http';
 import session from 'express-session';
+import connectPgSimple from 'connect-pg-simple';
+import { pool } from './db/pool';
+import { pingDb } from './applications/repository';
 import { config } from './config';
 import { sn } from './servicenow/client';
 import auth from './routes/auth';
@@ -41,6 +44,8 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(
     session({
+      // Sessions live in Postgres so sign-ins survive restarts and work across several server instances
+      store: config.NODE_ENV === 'test' ? undefined : new (connectPgSimple(session))({ pool, tableName: 'session', pruneSessionInterval: 15 * 60 }),
       secret: config.SESSION_SECRET,
       resave: false,
       saveUninitialized: false,
@@ -50,6 +55,13 @@ export function createApp() {
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 300 }));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/api/health/db', async (_req, res) => {
+    try {
+      res.json({ ok: true, latencyMs: await pingDb() });
+    } catch (e: any) {
+      res.status(503).json({ ok: false, error: e.code ?? e.message });
+    }
+  });
   app.get('/api/health/servicenow', async (_req, res) => {
     const started = Date.now();
     try {

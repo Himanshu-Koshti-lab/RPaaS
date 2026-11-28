@@ -2,8 +2,6 @@ import fs from 'fs/promises';
 import path from 'path';
 import { z } from 'zod';
 
-/** Directory holding one <app-id>.json per application. Defaults to ./application under the project root. */
-const APPS_DIR = path.resolve(process.env.APPLICATIONS_DIR ?? path.join(process.cwd(), 'application'));
 
 const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'expected YYYY-MM-DDTHH:mm');
 export const semver = z.string().regex(/^\d+\.\d+\.\d+([-+][\w.]+)?$/, 'expected a version like 1.2.3');
@@ -121,50 +119,6 @@ export const compareVersions = (a: string, b: string) => {
   for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
   return a.localeCompare(b);
 };
-
-export async function loadApplications(): Promise<{ apps: Application[]; errors: { file: string; issues: string[] }[] }> {
-  let files: string[];
-  try {
-    files = (await fs.readdir(APPS_DIR)).filter((f) => f.endsWith('.json')).sort();
-  } catch {
-    return { apps: [], errors: [] };
-  }
-  const apps: Application[] = [];
-  const errors: { file: string; issues: string[] }[] = [];
-  for (const file of files) {
-    try {
-      const parsed = applicationSchema.safeParse(JSON.parse(await fs.readFile(path.join(APPS_DIR, file), 'utf8')));
-      if (parsed.success) apps.push(parsed.data);
-      else errors.push({ file, issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
-    } catch (e) {
-      errors.push({ file, issues: [(e as Error).message] });
-    }
-  }
-  return { apps, errors };
-}
-
-export async function findApplication(id: string) {
-  return (await loadApplications()).apps.find((a) => a.id === id);
-}
-
-/** Writes application/<id>.json atomically. `id` is validated by the schema, so it is safe as a file name. */
-export async function saveApplication(app: Application) {
-  const valid = applicationSchema.parse(app);
-  await fs.mkdir(APPS_DIR, { recursive: true });
-  const file = path.join(APPS_DIR, `${valid.id}.json`);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(valid, null, 2) + '\n');
-  await fs.rename(tmp, file);
-  return valid;
-}
-
-/** Serialises read-modify-write cycles on application files within this process. */
-let lock: Promise<unknown> = Promise.resolve();
-export function withAppLock<T>(fn: () => Promise<T>): Promise<T> {
-  const run = lock.then(fn, fn);
-  lock = run.catch(() => undefined);
-  return run;
-}
 
 // ---------- evidence files ----------
 

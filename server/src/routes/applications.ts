@@ -18,16 +18,13 @@ import {
   appId,
   applicationInfoSchema,
   compareVersions,
-  findApplication,
-  loadApplications,
   releaseCorrelationId,
   releaseSchema,
   releaseView,
-  saveApplication,
   semver,
   toSnDateTime,
-  withAppLock,
 } from '../applications/store';
+import { audit, findApplication, listAudit, loadApplications, saveApplication, withAppLock } from '../applications/repository';
 
 const r = Router();
 const changes = table('change_request');
@@ -140,6 +137,7 @@ r.post('/', async (req, res, next) => {
         return { status: 409, body: { error: 'CONFLICT', message: `An application with ID "${info.id}" is already registered` } };
       }
       const saved = await saveApplication({ ...info, releases: [] });
+      await audit({ actor: req.session.user!.email, action: 'application.registered', applicationId: saved.id, details: { name: saved.name } });
       return { status: 201, body: { id: saved.id } };
     });
     res.status(result.status).json(result.body);
@@ -164,6 +162,17 @@ r.get('/:appId', async (req, res, next) => {
   }
 });
 
+/** Audit trail for an application and its releases, newest first. */
+r.get('/:appId/activity', async (req, res, next) => {
+  try {
+    const id = appId.parse(req.params.appId);
+    if (!(await findApplication(id))) return res.status(404).json({ error: 'NOT_FOUND', message: 'Application not found' });
+    res.json(await listAudit(id));
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Update an application's details; its releases are kept. The ID cannot change. */
 r.put('/:appId', async (req, res, next) => {
   try {
@@ -173,6 +182,7 @@ r.put('/:appId', async (req, res, next) => {
       const existing = await findApplication(id);
       if (!existing) return { status: 404, body: { error: 'NOT_FOUND', message: 'Application not found' } };
       const saved = await saveApplication({ ...info, releases: existing.releases });
+      await audit({ actor: req.session.user!.email, action: 'application.updated', applicationId: id });
       return { status: 200, body: appView(saved) };
     });
     res.status(result.status).json(result.body);
@@ -198,6 +208,8 @@ r.post('/:appId/releases', async (req, res, next) => {
       }
       const release: Release = { ...input, requestForChange: '', evidence: { dev: [], qa: [] } };
       await saveApplication({ ...app, releases: [...app.releases, release] });
+      await audit({ actor: req.session.user!.email, action: 'release.created', applicationId: app.id, releaseVersion: release.version,
+        details: { plannedDate: release.plannedDate, window: release.releaseWindow } });
       return { status: 201, body: { appId: app.id, version: release.version } };
     });
     res.status(result.status).json(result.body);
@@ -326,6 +338,8 @@ r.post('/:appId/releases/:version/rfc', async (req, res, next) => {
         ...app,
         releases: app.releases.map((x) => (x.version === release.version ? { ...x, requestForChange: number } : x)),
       });
+      await audit({ actor: req.session.user!.email, action: 'rfc.raised', applicationId: app.id, releaseVersion: release.version,
+        details: { number, attachments: release.evidence.dev.length + release.evidence.qa.length - attachmentErrors.length, attachmentErrors } });
       return { status: 201, body: { ...created, attachmentErrors } };
     });
     res.status(result.status).json(result.body);
@@ -367,6 +381,8 @@ r.post('/:appId/releases/:version/evidence/:kind', upload.array('files', 10), as
       const added = items.map(({ data: _data, ...meta }) => meta);
       const evidence = { ...release.evidence, [kind]: [...release.evidence[kind], ...added] };
       await saveApplication({ ...app, releases: app.releases.map((x) => (x.version === release.version ? { ...x, evidence } : x)) });
+      await audit({ actor: req.session.user!.email, action: 'evidence.uploaded', applicationId: app.id, releaseVersion: release.version,
+        details: { kind, files: added.map((a) => a.fileName) } });
       return { status: 201, body: evidence };
     });
     res.status(result.status).json(result.body);
@@ -412,6 +428,8 @@ r.delete('/:appId/releases/:version/evidence/:kind/:id', async (req, res, next) 
       const evidence = { ...release.evidence, [kind]: release.evidence[kind].filter((x) => x.id !== id) };
       await saveApplication({ ...app, releases: app.releases.map((x) => (x.version === release.version ? { ...x, evidence } : x)) });
       await deleteEvidence(app.id, release.version, kind, id);
+      await audit({ actor: req.session.user!.email, action: 'evidence.removed', applicationId: app.id, releaseVersion: release.version,
+        details: { kind, file: release.evidence[kind].find((x) => x.id === id)?.fileName } });
       return { status: 200, body: evidence };
     });
     res.status(result.status).json(result.body);
