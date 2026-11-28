@@ -75,6 +75,7 @@ export type ApprovalSummary = { status: 'none' | 'requested' | 'approved' | 'rej
 
 export type RfcState = {
   sys_id: string; state: string; stateLabel: string; approval: string; raisedBy: string; approvals: ApprovalSummary;
+  closeCode: string;
   approvers: { sys_id: string; name: string; state: ApprovalState }[];
 };
 

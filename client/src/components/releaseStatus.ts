@@ -35,3 +35,35 @@ export function nextStep(r: {
   if (missing.length) return { label: `Upload ${missing.join(' & ')} evidence`, tone: 'warn' };
   return { label: r.window === 'in_progress' ? 'Deploying now' : 'Ready to deploy', tone: 'ok' };
 }
+
+export type DeployStatus = { label: string; tone: 'ok' | 'warn' | 'danger' | 'info' | 'muted'; hint: string };
+
+/**
+ * Whether a release reached production. Green only when its RFC was closed as Successful;
+ * releases without an RFC (no prod) can't be confirmed, so they never show as deployed.
+ */
+export function deployStatus(r: {
+  needsRfc: boolean;
+  requestForChange: string;
+  rfc?: { state: string; closeCode: string } | null;
+  window: ReleaseWindow['status'];
+}): DeployStatus {
+  const st = r.rfc?.state;
+  if (r.needsRfc && r.requestForChange && r.rfc) {
+    if (st === '3') {
+      if (r.rfc.closeCode === 'successful') return { label: 'Deployed', tone: 'ok', hint: 'RFC closed as Successful' };
+      if (r.rfc.closeCode === 'successful_issues') return { label: 'Deployed with issues', tone: 'warn', hint: 'RFC closed as Successful with issues' };
+      if (r.rfc.closeCode === 'unsuccessful') return { label: 'Not deployed', tone: 'danger', hint: 'RFC closed as Unsuccessful' };
+      return { label: 'RFC closed', tone: 'muted', hint: 'Closed without an outcome' };
+    }
+    if (st === '4') return { label: 'Canceled', tone: 'muted', hint: 'RFC canceled' };
+    if (st === '0') return { label: 'Implemented', tone: 'info', hint: 'RFC in review; close it to confirm' };
+    if (st === '-1') return { label: 'Deploying', tone: 'info', hint: 'RFC in Implement' };
+    return { label: 'Not deployed', tone: 'muted', hint: 'Not deployed yet' };
+  }
+  if (!r.needsRfc) {
+    if (r.window === 'in_progress') return { label: 'Deploying', tone: 'info', hint: 'Release window open' };
+    if (r.window === 'completed') return { label: 'Window passed', tone: 'muted', hint: 'No RFC to confirm the deployment' };
+  }
+  return { label: 'Not deployed', tone: 'muted', hint: r.needsRfc ? 'RFC not raised yet' : 'Window not started' };
+}
