@@ -1,4 +1,4 @@
-import type { EvidenceCounts, ReleaseWindow } from '../api/types';
+import type { ApprovalSummary, EvidenceCounts, ReleaseWindow } from '../api/types';
 
 export type NextStep = { label: string; tone: 'ok' | 'warn' | 'info' | 'muted' };
 
@@ -9,6 +9,7 @@ export function nextStep(r: {
   requestForChange: string;
   rfcStateLabel?: string;
   rfcState?: string;
+  approvals?: ApprovalSummary;
   window: ReleaseWindow['status'];
 }): NextStep {
   // A closed RFC means the change is done: nothing left to do for this release
@@ -21,6 +22,11 @@ export function nextStep(r: {
   }
   if (r.requestForChange) {
     if (r.rfcState === '4') return { label: 'RFC canceled', tone: 'warn' };
+    if (r.rfcState === '-3') {
+      const a = r.approvals;
+      return { label: a && a.total ? `Awaiting approval ${a.approved}/${a.total}` : 'Awaiting approval', tone: 'info' };
+    }
+    if (r.approvals?.status === 'rejected' && r.rfcState === '-5') return { label: 'RFC rejected', tone: 'warn' };
     if (r.rfcState === '-2' || r.rfcState === '-1') {
       return { label: r.window === 'in_progress' ? 'Deploying now' : 'Ready to deploy', tone: 'ok' };
     }

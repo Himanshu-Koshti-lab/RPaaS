@@ -45,6 +45,7 @@ const REFERENCES = {
   caller_id: 'sys_user', opened_by: 'sys_user', assigned_to: 'sys_user', requested_by: 'sys_user',
   requested_for: 'sys_user', resolved_by: 'sys_user', closed_by: 'sys_user',
   assignment_group: 'sys_user_group', cat_item: 'sc_cat_item', request: 'sc_request',
+  approver: 'sys_user', sysapproval: 'change_request', document_id: 'change_request',
 };
 const JOURNAL_FIELDS = ['comments', 'work_notes'];
 const READ_ONLY = ['sys_id', 'number', 'sys_created_on', 'sys_created_by', 'sys_mod_count'];

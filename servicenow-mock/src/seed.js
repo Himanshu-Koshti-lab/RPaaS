@@ -92,6 +92,7 @@ function seed() {
     sc_req_item: [],
     sys_choice: choices,
     sys_journal_field: [],
+    sysapproval_approver: [],
     sys_attachment: [],
     sys_properties: [{ sys_id: sysId(), ...base(), name: 'x_react.webhook_secret', value: '(set via WEBHOOK_SECRET env)' }],
     _counters: { incident: 10005, change_request: 30003, sc_request: 10000, sc_req_item: 10000 },

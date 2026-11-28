@@ -29,6 +29,7 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 | **Release page:** progress, evidence, RFC and window<br>![Release page](docs/screenshots/release-page.png) | **Evidence required before the RFC**<br>![Evidence required](docs/screenshots/release-evidence-required.png) |
 | **Applications**<br>![Applications](docs/screenshots/applications.png) | **Application with its releases**<br>![Application](docs/screenshots/application.png) |
 | **Register application**<br>![Register application](docs/screenshots/register-application.png) | **New release** (default 10:00–14:00 window)<br>![New release](docs/screenshots/new-release.png) |
+| **Approver's view:** approve or reject with a comment<br>![Approvals pending](docs/screenshots/approvals-pending.png) | **Approved by both approvers**<br>![Approvals approved](docs/screenshots/approvals-approved.png) |
 | **RFC:** lifecycle, plans, evidence and activity<br>![RFC](docs/screenshots/rfc.png) | **Sign in**<br>![Sign in](docs/screenshots/login.png) |
 
 ---
@@ -88,9 +89,10 @@ These are local development values only.
 2. **Create a release** from the application page. Enter the version, rollback version, date and window (default 10:00–14:00), timezone and notes.
 3. **Upload DEV evidence:** screenshots of the build, deployment and smoke checks.
 4. **Upload QA evidence:** screenshots of test runs and sign-off.
-5. **Raise the RFC.** It's only needed when the application has a `prod` environment. Enter the justification, implementation plan, test plan, risk and impact; everything else is filled in from the release.
-6. **Manage the RFC** on the **RFCs** page: move it through assessment, approval, implementation and review, then close it with the outcome.
-7. **Track deployment.** The release window moves from Upcoming to In progress to Completed, and RFC changes show up live.
+5. **Raise the RFC.** It's only needed when the application has a `prod` environment. Enter the justification, implementation plan, test plan, risk and impact, and choose **two approvers**; everything else is filled in from the release. You are recorded as the person who raised it.
+6. **Approvers decide on the release page.** Each approver signs in, opens the release page and approves or rejects with a comment. When both approve, the RFC is scheduled.
+7. **Manage the RFC** on the **RFCs** page: move it through assessment, approval, implementation and review, then close it with the outcome.
+8. **Track deployment.** The release window moves from Upcoming to In progress to Completed, and RFC changes show up live.
 
 ### RFC rules
 
@@ -124,20 +126,30 @@ Each RFC moves through ServiceNow's change lifecycle. The steps depend on the ch
 |---|---|
 | Normal | New → Assess → Authorize → Scheduled → Implement → Review → Closed |
 | Emergency | New → Authorize → Scheduled → Implement → Review → Closed |
-| Standard (pre-approved) | New → Scheduled → Implement → Review → Closed |
+| Standard | New → Authorize → Scheduled → Implement → Review → Closed |
+
+RFCs raised from a release start in **Authorize**, waiting for their two approvers.
 
 | Action | When | Effect |
 |---|---|---|
 | Next step (e.g. **Start assessment**, **Request approval**, **Start implementation**) | RFC is open | Moves it one step; steps can't be skipped |
-| **Approve** | In Authorize | Marks it approved and moves it to Scheduled |
-| **Reject** | In Authorize; needs a reason | Marks it rejected and sends it back to New |
+| **Approve** | In Authorize; only the RFC's approvers, once each; comment optional | When both approvers have approved, the RFC is approved and moves to Scheduled |
+| **Reject** | In Authorize; only the RFC's approvers; needs a reason | The RFC is rejected and goes back to New; the other approval is no longer needed. **Request approval** again asks the same approvers |
 | **Close RFC** | Once implementation is done (Implement or Review); needs a close code (Successful, Successful with issues, Unsuccessful) and notes | Closes it with the outcome; Review is optional |
 | **Cancel RFC** | Any open state; needs a reason | Cancels it |
 | Assign, comment, work note | While open | Saved in ServiceNow |
 
 Every action is recorded in the release's audit log. Approvals, rejections, comments and work notes include the name of the person who made them, because RPaaS writes to ServiceNow as its integration user.
 
-> **Approvals:** RPaaS records approval directly on the change request, and any signed-in user can approve. On a real instance that uses approval records (`sysapproval_approver`) or stricter rules, approve in ServiceNow instead, or restrict who can approve before production.
+### Approvals
+
+- **Choosing approvers:** when raising an RFC you choose **two approvers**. They must be two different active people, and neither can be you.
+- **Where approvals live:** RPaaS creates one ServiceNow approval record per approver (table `sysapproval_approver`, linked to the change request).
+- **Deciding:** approvers approve or reject from the **release page** or the **RFC page**. Each decision and its comment is saved on the approval record and as a work note on the RFC.
+- **Who raised it** is shown on the release page and in the dashboard's **Raised by** column. The dashboard's **Approval** column shows progress: *Pending 1/2*, *Approved 2/2* or *Rejected*.
+- **Change requests created outside RPaaS** have no approval records, so they keep a single approve/reject that any signed-in user can use.
+
+> On a real ServiceNow instance, approval records are usually managed by approval rules or workflows. If your instance controls approvals itself, let it create the approval records and use RPaaS only to show and decide them.
 
 ---
 

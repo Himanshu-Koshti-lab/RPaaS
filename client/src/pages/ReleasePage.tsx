@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError } from '../api/http';
 import type { ReleaseDetail } from '../api/types';
 import { useCreateRfc, useRelease, useRfc } from '../hooks/useApplications';
-import { useChoices } from '../hooks/useMeta';
+import { useChoices, useUsers } from '../hooks/useMeta';
+import { useMe } from '../hooks/useAuth';
+import { ApprovalsPanel } from '../components/Approvals';
 import { RfcBadge, WindowBadge } from '../components/ReleaseBadges';
 import { EvidenceSection } from '../components/EvidenceSection';
 import { ApiErrors, ErrorState, Loading, PageHeader } from '../components/ui';
@@ -43,6 +45,19 @@ export function ReleasePage() {
   const rfcState: string | undefined = rfc.data?.state?.value;
   const windowDesc = w.status === 'completed' ? 'Window closed' : w.status === 'in_progress' ? `Window ends ${formatRelative(w.endUtc)}` : `Window starts ${formatRelative(w.startUtc)}`;
 
+  /** Approval by the RFC's approvers. */
+  function approvalStep() {
+    const label = 'Approval';
+    if (!app!.needsRfc) return { label, desc: 'Not required (no prod)', done: true, skipped: true };
+    if (!r.requestForChange) return { label, desc: 'After the RFC is raised', done: false };
+    const sum = rfc.data?.approval_summary;
+    const past = rfcState && ['-2', '-1', '0', '3'].includes(rfcState);
+    if (sum?.status === 'approved' || (past && sum?.status !== 'rejected')) return { label, desc: sum?.total ? `Approved ${sum.approved}/${sum.total}` : 'Approved', done: true };
+    if (sum?.status === 'rejected') return { label, desc: `Rejected${sum.rejectedBy ? ` by ${sum.rejectedBy}` : ''}`, done: false };
+    if (rfcState === '-3') return { label, desc: sum?.total ? `Pending · ${sum.approved} of ${sum.total} approved` : 'Waiting for approval', done: false };
+    return { label, desc: rfcState === '4' ? 'RFC canceled' : 'Not requested yet', done: false };
+  }
+
   /** Deployment follows the RFC's implementation state when there is one, otherwise the release window. */
   function deploymentStep() {
     const label = 'Deployment';
@@ -65,6 +80,7 @@ export function ReleasePage() {
     app.needsRfc
       ? { label: 'RFC raised', desc: r.requestForChange ? `${r.requestForChange} · ${rfc.data?.state?.display_value ?? '…'}` : 'Needs both evidence sections', done: !!r.requestForChange }
       : { label: 'RFC', desc: 'Not required (no prod)', done: true, skipped: true },
+    approvalStep(),
     deploymentStep(),
     !app.needsRfc
       ? { label: 'RFC closed', desc: 'Not required (no prod)', done: true, skipped: true }
@@ -102,7 +118,7 @@ export function ReleasePage() {
       />
 
       <section className="card hero">
-        <ol className="steps" aria-label="Release progress">
+        <ol className="steps" aria-label="Release progress" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
           {steps.map((s, i) => (
             <li key={s.label} className={`${s.done ? 'done' : ''} ${i === current ? 'current' : ''} ${'skipped' in s && s.skipped ? 'skipped' : ''}`}>
               <span className="dot">{s.done ? '✓' : i + 1}</span>
@@ -145,6 +161,7 @@ export function ReleasePage() {
             rfc.isLoading ? <Loading label="Loading from ServiceNow…" />
             : rfc.error ? <ErrorState error={rfc.error} onRetry={() => rfc.refetch()} />
             : rfc.data ? (
+              <>
               <dl className="grid">
                 <dt>Number</dt><dd><strong>{rfc.data.number.display_value}</strong></dd>
                 <dt>Summary</dt><dd>{rfc.data.short_description.display_value}</dd>
@@ -153,8 +170,14 @@ export function ReleasePage() {
                 <dt>Type · Risk · Impact</dt><dd>{rfc.data.type.display_value} · {rfc.data.risk.display_value} · {rfc.data.impact.display_value}</dd>
                 <dt>Assignment group</dt><dd>{rfc.data.assignment_group.display_value || '—'}</dd>
                 <dt>Planned</dt><dd>{formatSnDate(rfc.data.start_date.value)} → {formatSnDate(rfc.data.end_date.value)}</dd>
-                <dt>Raised</dt><dd>{formatSnDate(rfc.data.sys_created_on.value)}</dd>
+                <dt>Raised by</dt><dd>{rfc.data.requested_by?.display_value || '—'} · {formatSnDate(rfc.data.sys_created_on.value)}</dd>
               </dl>
+              <div style={{ marginTop: '1.25rem' }}>
+                <h4 style={{ margin: '0 0 .6rem' }}>Approvals</h4>
+                <ApprovalsPanel changeId={rfc.data.sys_id.value} number={rfc.data.number.display_value} awaiting={rfcState === '-3'}
+                  approvals={rfc.data.approvals ?? []} summary={rfc.data.approval_summary} />
+              </div>
+              </>
             ) : <p className="error">{r.requestForChange} was not found in ServiceNow.</p>
           ) : missing.length ? (
             <p className="muted">Upload <strong className="warn-text">{missing.join(' and ')}</strong> evidence above; the RFC can be raised once both sections have at least one image.</p>
@@ -237,6 +260,10 @@ function RaiseRfc({ app, onDone }: { app: ReleaseDetail; onDone: () => void }) {
   const risks = useChoices('change_request', 'risk');
   const impacts = useChoices('change_request', 'impact');
   const images = r.evidence.dev.length + r.evidence.qa.length;
+  const me = useMe();
+  const users = useUsers();
+  const candidates = (users.data ?? []).filter((u) => u.value !== me.data?.snUserSysId);
+  const [approvers, setApprovers] = useState<[string, string]>(['', '']);
   const [form, setForm] = useState({
     justification: '',
     implementation_plan: `Deploy ${app.name} v${r.version} to ${app.environments.map((e) => e.name).join(', ')} during the release window.`,
@@ -252,12 +279,12 @@ function RaiseRfc({ app, onDone }: { app: ReleaseDetail; onDone: () => void }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate(form, {
+    create.mutate({ ...form, approvers }, {
       onSuccess: (res) => {
         const failed = res.attachmentErrors ?? [];
         toast(failed.length
           ? `RFC ${res.number.display_value} raised, but ${failed.length} image(s) could not be attached`
-          : `RFC ${res.number.display_value} raised with ${images} evidence image${images > 1 ? 's' : ''} attached`, failed.length ? 'error' : 'info');
+          : `RFC ${res.number.display_value} raised and sent to 2 approvers; ${images} evidence image${images > 1 ? 's' : ''} attached`, failed.length ? 'error' : 'info');
         onDone();
       },
     });
@@ -269,7 +296,7 @@ function RaiseRfc({ app, onDone }: { app: ReleaseDetail; onDone: () => void }) {
         <div>
           <h3>Raise RFC for v{r.version}</h3>
           <p className="muted small">
-            A <strong>{app.servicenow.changeType}</strong> change for <strong>{app.servicenow.assignmentGroup}</strong>. The release window, notes,
+            A <strong>{app.servicenow.changeType}</strong> change for <strong>{app.servicenow.assignmentGroup}</strong>, raised by <strong>{me.data?.name}</strong>. The release window, notes,
             environments and configuration item are added automatically, and {images} evidence image{images > 1 ? 's are' : ' is'} attached.
           </p>
         </div>
@@ -285,6 +312,20 @@ function RaiseRfc({ app, onDone }: { app: ReleaseDetail; onDone: () => void }) {
       <div className="row two">
         <label><span>Risk</span><select {...bind('risk')}>{risks.data?.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         <label><span>Impact</span><select {...bind('impact')}>{impacts.data?.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+      </div>
+      <div>
+        <h4 style={{ margin: '.25rem 0 .2rem' }}>Approvers</h4>
+        <p className="muted small" style={{ margin: '0 0 .6rem' }}>Both must approve before the RFC is scheduled. You can't approve your own RFC.</p>
+        <div className="row two">
+          {[0, 1].map((i) => (
+            <label key={i} className="required"><span>Approver {i + 1}</span>
+              <select required value={approvers[i]} onChange={(e) => setApprovers((a) => (i === 0 ? [e.target.value, a[1]] : [a[0], e.target.value]))}>
+                <option value="">{users.isLoading ? 'Loading…' : 'Select a person'}</option>
+                {candidates.filter((u) => u.value !== approvers[1 - i]).map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
       </div>
       <ApiErrors error={create.error} />
       <div className="actions">

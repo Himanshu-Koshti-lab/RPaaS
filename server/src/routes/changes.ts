@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { sn } from '../servicenow/client';
 import { table, sanitizeQueryValue } from '../servicenow/tables';
 import { audit } from '../applications/repository';
+import { approvalsForChange, setApproval, summarize } from '../servicenow/approvals';
 
 /**
  * RFC (ServiceNow change_request) management: list, view, comment, assign, move through the lifecycle, approve.
@@ -22,7 +23,7 @@ const OPEN_STATES: string[] = [STATE.NEW, STATE.ASSESS, STATE.AUTHORIZE, STATE.S
 const NEXT: Record<string, Record<string, string>> = {
   normal: { [STATE.NEW]: STATE.ASSESS, [STATE.ASSESS]: STATE.AUTHORIZE, [STATE.SCHEDULED]: STATE.IMPLEMENT, [STATE.IMPLEMENT]: STATE.REVIEW, [STATE.REVIEW]: STATE.CLOSED },
   emergency: { [STATE.NEW]: STATE.AUTHORIZE, [STATE.SCHEDULED]: STATE.IMPLEMENT, [STATE.IMPLEMENT]: STATE.REVIEW, [STATE.REVIEW]: STATE.CLOSED },
-  standard: { [STATE.NEW]: STATE.SCHEDULED, [STATE.SCHEDULED]: STATE.IMPLEMENT, [STATE.IMPLEMENT]: STATE.REVIEW, [STATE.REVIEW]: STATE.CLOSED },
+  standard: { [STATE.NEW]: STATE.AUTHORIZE, [STATE.SCHEDULED]: STATE.IMPLEMENT, [STATE.IMPLEMENT]: STATE.REVIEW, [STATE.REVIEW]: STATE.CLOSED },
 };
 export const nextState = (type: string, state: string) => (NEXT[type] ?? NEXT.normal)[state];
 
@@ -63,8 +64,9 @@ r.get('/', async (req, res, next) => {
 
 r.get('/:id', async (req, res, next) => {
   try {
-    const rec = await changes.get(sysId.parse(req.params.id));
-    res.json({ ...rec, next_state: nextState(v(rec, 'type'), v(rec, 'state')) ?? null, can_close: canClose(v(rec, 'state')) });
+    const id = sysId.parse(req.params.id);
+    const [rec, approvals] = await Promise.all([changes.get(id), approvalsForChange(id)]);
+    res.json({ ...rec, next_state: nextState(v(rec, 'type'), v(rec, 'state')) ?? null, can_close: canClose(v(rec, 'state')), approvals, approval_summary: summarize(approvals) });
   } catch (e) {
     next(e);
   }
@@ -172,36 +174,73 @@ r.post('/:id/transition', async (req, res, next) => {
 
     const patch: Record<string, string> = { state: body.to };
     if (body.to === STATE.AUTHORIZE) patch.approval = 'requested';
-    if (body.to === STATE.SCHEDULED && type === 'standard') patch.approval = 'approved'; // standard changes are pre-approved
     if (body.to === STATE.CLOSED) Object.assign(patch, { close_code: body.close_code!, close_notes: body.close_notes! });
     if (body.to === STATE.CANCELED) Object.assign(patch, { close_notes: body.close_notes!, work_notes: `Canceled: ${body.close_notes}` });
 
+    let approvals = await approvalsForChange(id, false);
+    if (body.to === STATE.AUTHORIZE && approvals.length) {
+      // Asking for approval again: the same approvers decide again
+      for (const a of approvals) await setApproval(a.sys_id, 'requested');
+    }
     const updated = await changes.update(id, patch);
+    approvals = await approvalsForChange(id);
     await audit({ actor: actor(req).email, action: body.to === STATE.CANCELED ? 'rfc.canceled' : 'rfc.transitioned', ...releaseOf(rec),
       details: { number: v(rec, 'number'), from: rec.state.display_value, to: updated.state.display_value } });
-    res.json({ ...updated, next_state: nextState(type, body.to) ?? null, can_close: canClose(body.to) });
+    res.json({ ...updated, next_state: nextState(type, body.to) ?? null, can_close: canClose(body.to), approvals, approval_summary: summarize(approvals) });
   } catch (e) {
     next(e);
   }
 });
 
-/** Approve or reject an RFC waiting in Authorize. Approval moves it to Scheduled; rejection sends it back to New. */
+/**
+ * Approve or reject an RFC waiting in Authorize, as the signed-in user.
+ * - RFCs raised by RPaaS have approval records: only a listed approver can decide, once.
+ *   Any rejection rejects the RFC (back to New; other approvals no longer required);
+ *   when every approver has approved, the RFC is approved and moves to Scheduled.
+ * - Change requests without approval records (created outside RPaaS) keep the single-step approval.
+ */
 r.post('/:id/approval', async (req, res, next) => {
   try {
     const id = sysId.parse(req.params.id);
     const { decision, comment } = z.object({ decision: z.enum(['approved', 'rejected']), comment: z.string().max(4000).default('') }).parse(req.body);
     const rec = await changes.get(id);
-    if (v(rec, 'state') !== STATE.AUTHORIZE) return res.status(409).json({ error: 'CONFLICT', message: 'Only RFCs in Authorize can be approved or rejected' });
+    if (v(rec, 'state') !== STATE.AUTHORIZE) return res.status(409).json({ error: 'CONFLICT', message: 'Only RFCs waiting for approval (Authorize) can be approved or rejected' });
     if (decision === 'rejected' && !comment.trim()) return res.status(400).json({ error: 'VALIDATION', message: 'Give a reason for rejecting' });
 
-    const who = actor(req);
-    const updated = await changes.update(id, {
-      approval: decision,
-      state: decision === 'approved' ? STATE.SCHEDULED : STATE.NEW,
-      work_notes: `${decision === 'approved' ? 'Approved' : 'Rejected'} by ${who.name}${comment ? `: ${comment}` : ''}`,
-    });
-    await audit({ actor: who.email, action: `rfc.${decision}`, ...releaseOf(rec), details: { number: v(rec, 'number'), comment } });
-    res.json({ ...updated, next_state: nextState(v(rec, 'type'), v(updated, 'state')) ?? null, can_close: canClose(v(updated, 'state')) });
+    const who = req.session.user!;
+    const verb = decision === 'approved' ? 'Approved' : 'Rejected';
+    let approvals = await approvalsForChange(id, false);
+    let patch: Record<string, string>;
+
+    if (approvals.length) {
+      const mine = approvals.find((a) => a.approver.sys_id === who.snUserSysId);
+      if (!mine) return res.status(403).json({ error: 'FORBIDDEN', message: 'You are not an approver for this RFC' });
+      if (mine.state !== 'requested') return res.status(409).json({ error: 'CONFLICT', message: `You have already ${mine.state} this RFC` });
+
+      await setApproval(mine.sys_id, decision, comment.trim() || undefined);
+      approvals = approvals.map((a) => (a.sys_id === mine.sys_id ? { ...a, state: decision } : a));
+      const summary = summarize(approvals);
+      const note = `${verb} by ${who.name}${comment ? `: ${comment}` : ''}`;
+      if (summary.status === 'rejected') {
+        for (const a of approvals.filter((x) => x.state === 'requested')) await setApproval(a.sys_id, 'not_required');
+        patch = { approval: 'rejected', state: STATE.NEW, work_notes: `${note}\nRFC rejected; back to New.` };
+      } else if (summary.status === 'approved') {
+        patch = { approval: 'approved', state: STATE.SCHEDULED, work_notes: `${note}\nAll ${summary.total} approvers approved; RFC scheduled.` };
+      } else {
+        patch = { work_notes: `${note} (${summary.approved} of ${summary.total} approvals)` };
+      }
+    } else {
+      patch = {
+        approval: decision,
+        state: decision === 'approved' ? STATE.SCHEDULED : STATE.NEW,
+        work_notes: `${verb} by ${who.name}${comment ? `: ${comment}` : ''}`,
+      };
+    }
+
+    const updated = await changes.update(id, patch);
+    approvals = await approvalsForChange(id);
+    await audit({ actor: who.email, action: `rfc.${decision}`, ...releaseOf(rec), details: { number: v(rec, 'number'), comment, approvals: summarize(approvals) } });
+    res.json({ ...updated, next_state: nextState(v(rec, 'type'), v(updated, 'state')) ?? null, can_close: canClose(v(updated, 'state')), approvals, approval_summary: summarize(approvals) });
   } catch (e) {
     next(e);
   }
@@ -210,7 +249,7 @@ r.post('/:id/approval', async (req, res, next) => {
 /** Active users, for the "Assigned to" list. */
 export const usersRouter = Router().get('/', async (_req, res, next) => {
   try {
-    const { items } = await users.list({ query: 'active=true^ORDERBYname', fields: 'sys_id,name,email', limit: 500 });
+    const { items } = await users.list({ query: 'active=true^web_service_access_only!=true^ORDERBYname', fields: 'sys_id,name,email', limit: 500 });
     res.json(items.map((u: any) => ({ value: u.sys_id.value, label: u.name.display_value, email: u.email.value })));
   } catch (e) {
     next(e);

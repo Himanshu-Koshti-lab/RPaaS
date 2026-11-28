@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { http } from '../api/http';
+import type { RfcRecord } from './useChanges';
 import type { Application, ApplicationInfo, ApplicationSummary, Choice, Evidence, EvidenceKind, ReleaseDetail, ReleaseInput, ReleaseRow, SnRecord } from '../api/types';
 
 type FileErrors = { file: string; issues: string[] }[];
@@ -26,7 +27,7 @@ export const useRelease = (appId: string, version: string) =>
 export const useRfc = (appId: string, version: string, enabled: boolean) =>
   useQuery({
     queryKey: ['change_requests', 'release', appId, version],
-    queryFn: () => http<SnRecord | null>(`/api/applications/${appId}/releases/${version}/rfc`),
+    queryFn: () => http<RfcRecord | null>(`/api/applications/${appId}/releases/${version}/rfc`),
     enabled,
   });
 
@@ -34,6 +35,7 @@ export const useGroups = () =>
   useQuery({ queryKey: ['groups'], queryFn: () => http<Choice[]>('/api/meta/groups'), staleTime: 10 * 60_000 });
 
 export type RfcInput = {
+  approvers: string[];
   justification: string;
   implementation_plan: string;
   test_plan?: string;
