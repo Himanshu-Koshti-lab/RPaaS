@@ -39,7 +39,8 @@ export function Dashboard() {
 
   const rows = data?.items ?? [];
   const now = Date.now();
-  const isActive = (r: ReleaseRow) => r.releaseWindow.status !== 'completed' && r.rfc?.state !== '3' && r.rfc?.state !== '4';
+  // With an RFC, the RFC decides (open = active, even if its window has passed); otherwise the window does
+  const isActive = (r: ReleaseRow) => (r.rfc ? !['3', '4'].includes(r.rfc.state) : r.releaseWindow.status !== 'completed');
   const groups = useMemo(() => ({
     in_progress: (r: ReleaseRow) => isActive(r) && (r.releaseWindow.status === 'in_progress' || r.rfc?.state === '-1'),
     week: (r: ReleaseRow) => isActive(r) && r.releaseWindow.status === 'upcoming' && Date.parse(r.releaseWindow.startUtc) - now <= 7 * DAY,
@@ -73,9 +74,10 @@ const awaitsMe = (r: ReleaseRow) => r.rfc?.state === '-3' && r.rfc.approvers.som
   const sections: { title: string; rows: ReleaseRow[] }[] =
     !focus && view === 'active'
       ? [
-          { title: 'In progress', rows: shown.filter(groups.in_progress) },
+          { title: 'Window passed', rows: shown.filter((r) => r.releaseWindow.status === 'completed') },
+          { title: 'In progress', rows: shown.filter((r) => r.releaseWindow.status !== 'completed' && groups.in_progress(r)) },
           { title: 'Next 7 days', rows: shown.filter((r) => !groups.in_progress(r) && groups.week(r)) },
-          { title: 'Later', rows: shown.filter((r) => !groups.in_progress(r) && !groups.week(r)) },
+          { title: 'Later', rows: shown.filter((r) => r.releaseWindow.status !== 'completed' && !groups.in_progress(r) && !groups.week(r)) },
         ].filter((s) => s.rows.length)
       : [{ title: '', rows: shown }];
 
