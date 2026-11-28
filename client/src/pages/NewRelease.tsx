@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApplication, useCreateRelease } from '../hooks/useApplications';
 import { ApiErrors, ErrorState, Loading, PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
-import { bumpPatch, compareVersions, formatDuration, localZone } from '../components/format';
+import { bumpPatch, compareVersions, formatDuration, formatInZone, localZone, todayIn, zonedToUtc } from '../components/format';
 
 /** Default deployment window */
 const DEFAULT_START = '10:00';
@@ -47,6 +47,9 @@ function NewReleaseForm({ app }: { app: NonNullable<ReturnType<typeof useApplica
     ? formatDuration(`${v.plannedDate}T${v.startTime}:00Z`, `${endDate}T${v.endTime}:00Z`)
     : '';
   const exists = app.releases.some((r) => r.version === v.version);
+  // The window must not have started yet: a past start would show the release as completed straight away
+  const startUtc = v.plannedDate && v.startTime ? zonedToUtc(`${v.plannedDate}T${v.startTime}`, v.timezone) : '';
+  const startPassed = !!startUtc && Date.parse(startUtc) <= Date.now();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -103,10 +106,10 @@ function NewReleaseForm({ app }: { app: NonNullable<ReturnType<typeof useApplica
           <div className="fields">
             <div className="row">
               <label className="required"><span>Date</span>
-                <input type="date" value={v.plannedDate} required min={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ plannedDate: e.target.value })} />
+                <input type="date" value={v.plannedDate} required min={todayIn(v.timezone)} aria-invalid={startPassed} onChange={(e) => set({ plannedDate: e.target.value })} />
               </label>
               <label className="required"><span>Start</span>
-                <input type="time" value={v.startTime} required onChange={(e) => set({ startTime: e.target.value })} />
+                <input type="time" value={v.startTime} required aria-invalid={startPassed} onChange={(e) => set({ startTime: e.target.value })} />
               </label>
               <label className="required"><span>End</span>
                 <input type="time" value={v.endTime} required onChange={(e) => set({ endTime: e.target.value })} />
@@ -118,7 +121,12 @@ function NewReleaseForm({ app }: { app: NonNullable<ReturnType<typeof useApplica
                 {timezones.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
               </select>
             </label>
-            {v.plannedDate && (
+            {startPassed && (
+              <p className="small error" role="alert">
+                This window would start {formatInZone(startUtc, v.timezone)}, which has already passed. Choose a later start time or another date.
+              </p>
+            )}
+            {v.plannedDate && !startPassed && (
               <p className="small muted">
                 {duration} window{overnight && <strong className="warn-text"> · ends the next day ({endDate})</strong>}
               </p>
@@ -145,7 +153,7 @@ function NewReleaseForm({ app }: { app: NonNullable<ReturnType<typeof useApplica
 
         <div className="form-footer">
           <button type="button" className="secondary" onClick={() => nav(`/applications/${app.id}`)}>Cancel</button>
-          <button disabled={create.isPending || exists}>{create.isPending ? 'Creating…' : 'Create release'}</button>
+          <button disabled={create.isPending || exists || startPassed} title={startPassed ? 'The window start has already passed' : undefined}>{create.isPending ? 'Creating…' : 'Create release'}</button>
         </div>
       </form>
     </div>

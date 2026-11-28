@@ -100,6 +100,10 @@ export function zonedToUtc(local: string, timeZone: string): string {
   return new Date(utc).toISOString();
 }
 
+/** A release can only be planned for a window that hasn't started yet. */
+export const windowStartsInFuture = (w: { start: string; timezone: string }, now = Date.now()) =>
+  Date.parse(zonedToUtc(w.start, w.timezone)) > now;
+
 /** ISO → ServiceNow glide_date_time ("YYYY-MM-DD HH:mm:ss", UTC). */
 export const toSnDateTime = (iso: string) => iso.replace('T', ' ').slice(0, 19);
 

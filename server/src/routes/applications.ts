@@ -24,6 +24,7 @@ import {
   releaseView,
   semver,
   toSnDateTime,
+  windowStartsInFuture,
 } from '../applications/store';
 import { audit, findApplication, listAudit, loadApplications, saveApplication, withAppLock } from '../applications/repository';
 
@@ -223,7 +224,11 @@ r.put('/:appId', async (req, res, next) => {
 
 const releaseInputSchema = releaseSchema
   .omit({ requestForChange: true, evidence: true })
-  .refine((x) => x.rollbackVersion !== x.version, { message: 'rollback version must differ from the release version', path: ['rollbackVersion'] });
+  .refine((x) => x.rollbackVersion !== x.version, { message: 'rollback version must differ from the release version', path: ['rollbackVersion'] })
+  .refine((x) => windowStartsInFuture(x.releaseWindow), {
+    message: 'the release window has already started; choose a later start time or date',
+    path: ['releaseWindow', 'start'],
+  });
 
 /** Create a release for a registered application. */
 r.post('/:appId/releases', async (req, res, next) => {

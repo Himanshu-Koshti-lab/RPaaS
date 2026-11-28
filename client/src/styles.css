@@ -333,3 +333,4 @@ table.releases .badge { white-space: normal; line-height: 1.3; }
   .live, .user .avatar { display: none; }
   .toolbar .search { max-width: none; flex: 1 1 100%; }
 }
+input[aria-invalid="true"] { border-color: var(--danger); }
