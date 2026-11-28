@@ -13,7 +13,7 @@ import { pingDb } from './applications/repository';
 import { config } from './config';
 import { sn } from './servicenow/client';
 import auth from './routes/auth';
-import incidents from './routes/incidents';
+import changes, { usersRouter } from './routes/changes';
 import meta from './routes/meta';
 import applications from './routes/applications';
 import events from './routes/events';
@@ -65,14 +65,15 @@ export function createApp() {
   app.get('/api/health/servicenow', async (_req, res) => {
     const started = Date.now();
     try {
-      await sn.get('/now/table/incident', { params: { sysparm_limit: 1, sysparm_fields: 'sys_id' } });
+      await sn.get('/now/table/change_request', { params: { sysparm_limit: 1, sysparm_fields: 'sys_id' } });
       res.json({ ok: true, latencyMs: Date.now() - started });
     } catch (e: any) {
       res.status(503).json({ ok: false, error: e.response?.status ?? e.code ?? 'unknown' });
     }
   });
   app.use('/api/auth', auth);
-  app.use('/api/incidents', requireAuth, incidents);
+  app.use('/api/changes', requireAuth, changes);
+  app.use('/api/users', requireAuth, usersRouter);
   app.use('/api/meta', requireAuth, meta);
   app.use('/api/applications', requireAuth, applications);
   app.use('/api/events', requireAuth, events);

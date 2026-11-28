@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError } from '../api/http';
 import type { ReleaseDetail } from '../api/types';
 import { useCreateRfc, useRelease, useRfc } from '../hooks/useApplications';
-import { useChoices } from '../hooks/useIncidents';
+import { useChoices } from '../hooks/useMeta';
 import { RfcBadge, WindowBadge } from '../components/ReleaseBadges';
 import { EvidenceSection } from '../components/EvidenceSection';
 import { ApiErrors, ErrorState, Loading, PageHeader } from '../components/ui';
@@ -106,7 +106,12 @@ export function ReleasePage() {
         <section className="card">
           <div className="section-head">
             <h3>Request for Change</h3>
-            {r.requestForChange && <RfcBadge state={rfc.data?.state?.value} label={rfc.data?.state?.display_value} />}
+            {r.requestForChange && (
+              <span className="detail-head">
+                <RfcBadge state={rfc.data?.state?.value} label={rfc.data?.state?.display_value} />
+                {rfc.data && <Link className="button secondary small" to={`/rfcs/${rfc.data.sys_id.value}`}>Manage RFC →</Link>}
+              </span>
+            )}
           </div>
           {r.requestForChange ? (
             rfc.isLoading ? <Loading label="Loading from ServiceNow…" />

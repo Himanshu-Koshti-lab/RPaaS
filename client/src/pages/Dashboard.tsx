@@ -104,7 +104,7 @@ export function Dashboard() {
                       </td>
                       <td>
                         {!r.needsRfc ? <span className="muted small">Not required</span>
-                          : r.requestForChange ? <><div>{r.requestForChange}</div><RfcBadge state={r.rfc?.state} label={r.rfc?.stateLabel} /></>
+                          : r.requestForChange ? <><div>{r.rfc ? <Link to={`/rfcs/${r.rfc.sys_id}`} onClick={(e) => e.stopPropagation()}>{r.requestForChange}</Link> : r.requestForChange}</div><RfcBadge state={r.rfc?.state} label={r.rfc?.stateLabel} /></>
                           : <span className="muted">—</span>}
                       </td>
                       <td><span className={`badge badge-${step.tone}`}>{step.label}</span></td>

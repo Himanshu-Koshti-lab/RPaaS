@@ -1,4 +1,4 @@
-import { Link, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { useLogout, useMe } from './hooks/useAuth';
 import { useServerEvents } from './hooks/useServerEvents';
 import { Loading } from './components/ui';
@@ -11,9 +11,8 @@ import { ApplicationDetail } from './pages/ApplicationDetail';
 import { EditApplication } from './pages/EditApplication';
 import { NewRelease } from './pages/NewRelease';
 import { ReleasePage } from './pages/ReleasePage';
-import { IncidentList } from './pages/IncidentList';
-import { IncidentDetail } from './pages/IncidentDetail';
-import { NewIncident } from './pages/NewIncident';
+import { RfcList } from './pages/RfcList';
+import { RfcDetail } from './pages/RfcDetail';
 import { NotFound } from './pages/NotFound';
 
 const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -33,7 +32,7 @@ export function App() {
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
           <NavLink to="/applications">Applications</NavLink>
-          <NavLink to="/incidents">Incidents</NavLink>
+          <NavLink to="/rfcs">RFCs</NavLink>
         </nav>
         <span className="spacer" />
         <span className="live small muted" title={lastEvent ? `Last update: ${lastEvent.number} ${lastEvent.operation}` : 'Listening for ServiceNow updates'}>
@@ -54,9 +53,9 @@ export function App() {
           <Route path="/applications/:appId/edit" element={<EditApplication />} />
           <Route path="/applications/:appId/releases/new" element={<NewRelease />} />
           <Route path="/:appId/release/:version" element={<ReleasePage />} />
-          <Route path="/incidents" element={<IncidentList />} />
-          <Route path="/incidents/new" element={<NewIncident />} />
-          <Route path="/incidents/:id" element={<IncidentDetail />} />
+          <Route path="/rfcs" element={<RfcList />} />
+          <Route path="/rfcs/:id" element={<RfcDetail />} />
+          <Route path="/incidents/*" element={<Navigate to="/rfcs" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

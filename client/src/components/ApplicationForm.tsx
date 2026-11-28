@@ -1,7 +1,7 @@
 import { ChangeEvent, FormEvent, ReactNode, useState } from 'react';
 import type { ApplicationInfo, Environment } from '../api/types';
 import { useGroups } from '../hooks/useApplications';
-import { useChoices } from '../hooks/useIncidents';
+import { useChoices } from '../hooks/useMeta';
 import { ApiErrors } from './ui';
 
 type Values = Omit<ApplicationInfo, 'tags'> & { tags: string };

@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { sn } from '../servicenow/client';
 import { table } from '../servicenow/tables';
 
 // Choice lists + dashboard stats
@@ -29,24 +28,6 @@ r.get('/choices/:table/:field', async (req, res, next) => {
     next(e);
   }
 });
-
-r.get('/stats/incidents', async (req, res, next) => {
-  try {
-    const { data } = await sn.get('/now/stats/incident', {
-      params: { sysparm_count: 'true', sysparm_group_by: 'state', sysparm_display_value: 'true' },
-    });
-    res.json(
-      (data.result as any[]).map((g) => ({
-        state: g.groupby_fields[0].value,
-        label: g.groupby_fields[0].display_value ?? g.groupby_fields[0].value,
-        count: Number(g.stats.count),
-      })),
-    );
-  } catch (e) {
-    next(e);
-  }
-});
-
 
 r.get('/groups', async (_req, res, next) => {
   try {
