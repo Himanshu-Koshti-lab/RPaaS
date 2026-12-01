@@ -34,6 +34,10 @@ Register an application once, create a release, upload DEV and QA evidence, and 
 
 ---
 
+## Using RPaaS with PGaas and monitoring
+
+To run a Spring Boot or Node.js project on RPaaS, [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) and [monitoring-infrastructure](https://github.com/Himanshu-Koshti-lab/monitoring-infrastructure) together, see **[platform-docs](https://github.com/Himanshu-Koshti-lab/platform-docs)**. Its [RPaaS guide](https://github.com/Himanshu-Koshti-lab/platform-docs/blob/main/docs/rpaas.md) covers the application file, releases and evidence taken from Grafana and PGaas.
+
 ## Quick start
 
 **You need:** Node.js 20+ and Docker with Compose. Your user must be in the `docker` group (`sudo usermod -aG docker $USER`, then log out and back in).
