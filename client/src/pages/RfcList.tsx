@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useRfcs } from '../hooks/useChanges';
 import { RfcBadge } from '../components/ReleaseBadges';
 import { EmptyState, ErrorState, Loading, PageHeader } from '../components/ui';

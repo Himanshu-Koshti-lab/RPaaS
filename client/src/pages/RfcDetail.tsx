@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import {
   attachmentUrl, useRfcActivity, useRfcAssign, useRfcAttachments, useRfcComment, useRfcRecord, useRfcTransition,
 } from '../hooks/useChanges';

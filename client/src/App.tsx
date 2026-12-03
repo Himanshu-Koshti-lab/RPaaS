@@ -1,4 +1,4 @@
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router';
 import { useLogout, useMe } from './hooks/useAuth';
 import { useServerEvents } from './hooks/useServerEvents';
 import { Loading } from './components/ui';

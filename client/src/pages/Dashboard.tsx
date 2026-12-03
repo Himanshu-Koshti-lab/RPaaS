@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { useReleaseRows } from '../hooks/useApplications';
 import { useMe } from '../hooks/useAuth';
 import { ApprovalBadge } from '../components/Approvals';

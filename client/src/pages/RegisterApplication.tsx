@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { ApplicationForm, emptyApplication } from '../components/ApplicationForm';
 import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';

@@ -1,5 +1,5 @@
 import { ReactNode, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 export type Crumb = { label: string; to?: string };
 

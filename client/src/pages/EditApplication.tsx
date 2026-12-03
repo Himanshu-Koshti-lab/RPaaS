@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import { ApplicationForm, fromJson } from '../components/ApplicationForm';
 import { ErrorState, Loading, PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';

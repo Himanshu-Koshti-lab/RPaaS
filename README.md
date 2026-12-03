@@ -378,7 +378,7 @@ Settings are read from `.env`; `.env.example` lists them all.
 
 ## Architecture
 
-- **Web app** (`client/`): React with Vite, React Router and TanStack Query.
+- **Web app** (`client/`): React with Vite, React Router 7 and TanStack Query.
 - **API server** (`server/`): Express in TypeScript.
   - It's the only part that talks to ServiceNow, so credentials never reach the browser.
   - It validates every request.
