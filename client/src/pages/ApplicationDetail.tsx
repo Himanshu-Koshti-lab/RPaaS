@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useApplication } from '../hooks/useApplications';
 import { EmptyState, ErrorState, Loading, PageHeader } from '../components/ui';
 import { WindowBadge } from '../components/ReleaseBadges';

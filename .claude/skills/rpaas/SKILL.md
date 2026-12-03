@@ -11,7 +11,7 @@ Every release of a registered application gets a page at `/<app-id>/release/v<ve
 
 | Path | What |
 |------|------|
-| `client/` | React 18 + Vite, React Router, TanStack Query. Pages in `client/src/pages/`, API calls in `client/src/api/`, hooks in `client/src/hooks/` |
+| `client/` | React 18 + Vite, React Router 7 (`react-router`, not `react-router-dom`), TanStack Query. Pages in `client/src/pages/`, API calls in `client/src/api/`, hooks in `client/src/hooks/` |
 | `server/src/app.ts` | Express app: helmet, sessions, rate limit, routes, static client in production |
 | `server/src/routes/` | `auth`, `applications`, `changes` (RFCs), `meta`, `events` (server-sent events), `webhooks` (ServiceNow notifications, raw body, HMAC-checked) |
 | `server/src/applications/` | `repository.ts` (Postgres reads/writes, one transaction + lock per change), `store.ts` (types, timezone math `zonedToUtc`, `releaseView`, image sniffing) |
@@ -72,7 +72,7 @@ Before calling work done, run `npm run typecheck` and `npm test` (with `TEST_DAT
 
 - **Schema:** add a new numbered migration at the end of `server/src/db/migrations.ts`. Never edit a migration that has shipped. Mirror important rules as DB constraints, as the existing ones do.
 - **ServiceNow calls** stay in `server/src/servicenow/`; credentials never go to the browser. Sanitize search text so it can't add encoded-query conditions, and only allow whitelisted fields to be written.
-- **New API routes** go under `server/src/routes/`, mounted in `app.ts` behind `requireAuth`, with request validation (zod). Keep `/webhooks/servicenow` before the JSON parser.
+- **New API routes** go under `server/src/routes/`, mounted in `app.ts` behind `requireAuth`, with request validation (zod 4). Keep `/webhooks/servicenow` before the JSON parser.
 - **New page URLs** must not collide with app IDs; add any new top-level segment to the reserved list.
 - **Live updates** come from ServiceNow webhooks → server-sent events at `/api/events` → `client/src/hooks/useServerEvents.ts`.
 - Update `README.md` (and screenshots in `docs/screenshots/` if the UI changed) and bump `version` in `package.json` for user-visible changes.

@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useApplication, useCreateRelease } from '../hooks/useApplications';
 import { ApiErrors, ErrorState, Loading, PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
