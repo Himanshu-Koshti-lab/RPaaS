@@ -1,6 +1,6 @@
 {
   "name": "rpaas",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "private": true,
   "type": "commonjs",
   "engines": {
