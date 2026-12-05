@@ -1,0 +1,62 @@
+# Deployment
+
+## Container image
+
+The `Dockerfile` builds one image that contains the API and the built web app, served on port 4000. All settings come from [environment variables](../reference/configuration.md), and the image contains no secrets.
+
+```bash
+docker build -t rpaas:1.7.0 .
+docker compose --profile app up -d --build   # app + Postgres + local ServiceNow → http://localhost:4000
+```
+
+Stop `npm run dev` first, because both use port 4000.
+
+| Requirement | Value |
+|---|---|
+| Port | `4000` |
+| Probes | `GET /api/health`. Don't use `/api/health/db` for liveness, or a database outage restarts every pod. |
+| User | UID/GID `1000`. `runAsNonRoot` works, and the filesystem can be read-only except `/data`. |
+| Storage | Mount a PVC at `/data` with `fsGroup: 1000`. It must be `ReadWriteMany` if more than one replica runs. |
+| Secrets | `SESSION_SECRET`, `SN_CLIENT_SECRET` and `SN_WEBHOOK_SECRET`, plus `DATABASE_URL` from `rpaas-db` |
+| TLS | Terminate TLS at the Ingress. Over plain HTTP, set `COOKIE_SECURE=false`. |
+| Shutdown | `tini` is PID 1, so SIGTERM stops the pod at once. |
+
+## Kubernetes (kind)
+
+`deploy/` runs RPaaS and the local ServiceNow in a kind cluster. The cluster is `learn` by default; set `KIND_CLUSTER` to change it. The database comes from PGaas in the same cluster. See [Database from PGaas](database-pgaas.md).
+
+**You need:** PGaas running in the cluster, the `pgaas-agent` image (`make agent-image` in the PGaas repo), and `rpaas/dev` listed in PGaas's `registry/databases.json`.
+
+```bash
+make pgaas-token     # once: paste the app token from PGaas → Registry → issue token
+make deploy          # build → kind load → secrets → apply → wait
+make port-forward    # → http://localhost:8101
+make status
+make undeploy        # the database stays in PGaas
+```
+
+| Manifest | Creates |
+|---|---|
+| `00-namespace.yaml` | The `rpaas` namespace |
+| `15-servicenow-mock.yaml` | The local ServiceNow and its volume |
+| `20-app.yaml` | The RPaaS ConfigMap, Service, evidence volume and Deployment |
+| `30-pgaas-agent.yaml` | pgaas-agent, with a Role that can write only the `rpaas-db` Secret |
+
+`make secrets` creates `rpaas-secrets` once, with random values, so no keys are in git. RPaaS runs as one replica, because its evidence volume is `ReadWriteOnce`. If the pod doesn't start, `kubectl -n rpaas logs deploy/rpaas-pgaas-agent` tells you why.
+
+### Upgrading from 1.6.0
+
+From 1.7.0, RPaaS no longer runs its own Postgres. The old one is not removed automatically, and its data is not copied.
+
+1. Back up its data:
+
+   ```bash
+   kubectl -n rpaas exec postgres-0 -- pg_dump -U rpaas -d rpaas --clean --if-exists --no-owner > old.sql
+   npm run db:restore -- old.sql
+   ```
+
+2. Remove the old Postgres:
+
+   ```bash
+   kubectl -n rpaas delete statefulset/postgres service/postgres pvc/data-postgres-0
+   ```
