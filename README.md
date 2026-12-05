@@ -420,7 +420,7 @@ make undeploy        # deletes the rpaas namespace (the database stays in PGaas)
 
 Keys are not in git. `make secrets` (run by `make deploy`) creates the Secret `rpaas-secrets` once, with random values. Read one with `kubectl -n rpaas get secret rpaas-secrets -o jsonpath='{.data.SESSION_SECRET}' | base64 -d`. RPaaS runs as one replica, because the evidence volume is `ReadWriteOnce`. `COOKIE_SECURE` is `false` because port-forward is plain HTTP.
 
-**Moving from 1.6.0:** RPaaS no longer runs its own Postgres, and `kubectl apply` does not delete the old one. Its data is not copied: if you need it, back it up first with `kubectl -n rpaas exec postgres-0 -- pg_dump -U rpaas -d rpaas --clean --if-exists --no-owner > old.sql` and load it with `npm run db:restore -- old.sql`. Then remove it: `kubectl -n rpaas delete statefulset postgres service postgres pvc data-postgres-0`.
+**Moving from 1.6.0:** RPaaS no longer runs its own Postgres, and `kubectl apply` does not delete the old one. Its data is not copied: if you need it, back it up first with `kubectl -n rpaas exec postgres-0 -- pg_dump -U rpaas -d rpaas --clean --if-exists --no-owner > old.sql` and load it with `npm run db:restore -- old.sql`. Then remove it: `kubectl -n rpaas delete statefulset/postgres service/postgres pvc/data-postgres-0`.
 
 ## Commands
 
