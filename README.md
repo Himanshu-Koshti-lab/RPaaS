@@ -11,26 +11,34 @@ Register an application, create a release, upload DEV and QA evidence, and raise
 
 ## Quick start
 
-**You need:** Node.js 20+ and Docker with Compose. Your user must be in the `docker` group.
+**You need:**
+- Node.js 20+.
+- Docker with Compose. Your user must be in the `docker` group.
+- `kubectl` pointing at the kind cluster where [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) runs.
+
+The database is RPaaS's PostgreSQL database from PGaas, the same one the kind deployment uses.
 
 ```bash
 git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git && cd RPaaS
 cp .env.example .env
 npm install
-npm run up                    # local ServiceNow on :8080
-npm run up:postgres           # Postgres on :5432
-RPAAS_DB=local npm run dev    # API on :4000, web app on http://localhost:5173
+make pgaas-token   # once: paste the app token from PGaas → Registry → issue token
+make deploy        # once: PGaas delivers the database credentials (Secret rpaas-db)
+npm run up         # local ServiceNow on :8080
+npm run dev        # API on :4000, web app on http://localhost:5173, on the PGaas database
 ```
 
 Open **http://localhost:5173** and sign in as `abel.tuter@example.com`. Sign-in needs no password in development. Then go to **Applications → Register application**.
+
+`npm run dev` reads the database credentials from the cluster and opens a port-forward for you. You never copy a password. See [Database](docs/operations/database.md).
 
 ### Other ways to run it
 
 | Goal | Command | Details |
 |---|---|---|
-| Use RPaaS's database from PGaas, which the kind deployment also uses | `npm run dev` without `RPAAS_DB=local` | [Database](docs/operations/database.md) |
+| Run without a cluster (Postgres in Docker) | `npm run up:postgres`, then `RPAAS_DB=local npm run dev` | [Database](docs/operations/database.md) |
+| Open the kind deployment | `make port-forward` → http://localhost:8101 | [Deployment](docs/operations/deployment.md) |
 | Run the container image only | `docker compose --profile app up -d --build` → http://localhost:4000 | [Deployment](docs/operations/deployment.md) |
-| Deploy to a local kind cluster | `make pgaas-token`, then `make deploy` and `make port-forward` → http://localhost:8101 | [Deployment](docs/operations/deployment.md) |
 | Production build | `npm run build && npm start` → http://localhost:4000 | [Commands](docs/reference/commands.md) |
 
 Run `npm test` for the tests and `npm run typecheck` to type-check.
