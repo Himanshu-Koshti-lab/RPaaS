@@ -31,9 +31,10 @@ secrets:
 	    --from-literal=SN_WEBHOOK_SECRET=$$(openssl rand -hex 24); fi
 
 deploy: kind-load secrets
-	kubectl apply -f deploy/
-	@# Same image tag after a rebuild: restart so the pods pick up the new image.
-	kubectl -n $(NS) rollout restart deploy/rpaas deploy/servicenow-mock
+	@# Same image tag after a rebuild: if RPaaS was already running, restart it so the pods pick up the new image.
+	@existed=$$(kubectl -n $(NS) get deploy/rpaas -o name 2>/dev/null); \
+	  kubectl apply -f deploy/ && \
+	  if [ -n "$$existed" ]; then kubectl -n $(NS) rollout restart deploy/rpaas deploy/servicenow-mock; fi
 	kubectl -n $(NS) rollout status statefulset/postgres --timeout=180s
 	kubectl -n $(NS) rollout status deploy/servicenow-mock --timeout=180s
 	kubectl -n $(NS) rollout status deploy/rpaas --timeout=180s

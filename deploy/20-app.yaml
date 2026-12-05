@@ -51,6 +51,9 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
     spec:
+      # No Docker-link style env vars (RPAAS_PORT=tcp://..., POSTGRES_PORT=...) for every Service:
+      # they can clash with app settings, and Services are found by DNS anyway.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000          # the image's numeric user
