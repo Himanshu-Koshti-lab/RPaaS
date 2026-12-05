@@ -46,7 +46,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: servicenow-mock
-          image: rpaas-servicenow-mock:1.7.0
+          image: rpaas-servicenow-mock:1.7.1
           imagePullPolicy: IfNotPresent   # loaded into kind by `make deploy`, not pulled from a registry
           ports:
             - name: http
