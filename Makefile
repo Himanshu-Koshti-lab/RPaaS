@@ -6,7 +6,7 @@
 
 KIND_CLUSTER ?= learn
 NS           := rpaas
-VERSION      := 1.7.0
+VERSION      := 1.7.1
 IMAGE        := rpaas:$(VERSION)
 MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
 LOCAL_PORT   ?= 8101
