@@ -41,6 +41,36 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # The app itself, from the Dockerfile. Opt-in, so `npm run up` still starts only the two dependencies above:
+  #   docker compose --profile app up -d --build      → http://localhost:4000
+  # Stop `npm run dev` first: both use port 4000.
+  app:
+    profiles: ["app"]
+    build: .
+    image: rpaas:latest
+    container_name: rpaas-app
+    ports:
+      - "4000:4000"
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string}
+      APP_BASE_URL: http://localhost:4000
+      # Plain HTTP on localhost; behind TLS use the default (true) or "auto".
+      COOKIE_SECURE: "false"
+      SN_INSTANCE_URL: http://servicenow:8080
+      SN_CLIENT_ID: ${SN_CLIENT_ID:-mock-client-id}
+      SN_CLIENT_SECRET: ${SN_CLIENT_SECRET:-mock-client-secret}
+      SN_WEBHOOK_SECRET: ${SN_WEBHOOK_SECRET:-shared-secret-for-hmac}
+      DATABASE_URL: postgres://rpaas:${POSTGRES_PASSWORD:-rpaas-dev-password}@postgres:5432/rpaas
+    volumes:
+      - app-evidence:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      servicenow:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   servicenow-data:
   postgres-data:
+  app-evidence:

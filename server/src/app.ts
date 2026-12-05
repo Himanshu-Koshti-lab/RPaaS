@@ -49,7 +49,7 @@ export function createApp() {
       secret: config.SESSION_SECRET,
       resave: false,
       saveUninitialized: false,
-      cookie: { httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production' },
+      cookie: { httpOnly: true, sameSite: 'lax', secure: config.COOKIE_SECURE },
     }),
   );
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 300 }));

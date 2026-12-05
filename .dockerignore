@@ -1,0 +1,16 @@
+# Keep the build context small and free of secrets and local data.
+.git
+.claude
+**/node_modules
+**/dist
+.env
+.env.*
+!.env.example
+evidence
+backups
+docs
+servicenow-mock
+*.log
+Dockerfile
+.dockerignore
+docker-compose.yml
