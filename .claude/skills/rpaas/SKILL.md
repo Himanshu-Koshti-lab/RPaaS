@@ -5,7 +5,7 @@ description: Run, test and change RPaaS (Release Page as a Service), the React +
 
 # RPaaS
 
-Every release of a registered application gets a page at `/<app-id>/release/v<version>` with its window, rollback version, notes, DEV/QA evidence and the ServiceNow **RFC** (change request) that approves it. `README.md` is the full reference; this file is the working summary.
+Every release of a registered application gets a page at `/<app-id>/release/v<version>` with its window, rollback version, notes, DEV/QA evidence and the ServiceNow **RFC** (change request) that approves it. `docs/README.md` indexes the full reference (one topic per page); this file is the working summary.
 
 ## Layout
 
@@ -30,7 +30,8 @@ Needs Node 20+ and Docker with Compose.
 ```bash
 cp .env.example .env    # only if .env is missing; defaults target the local mock
 npm install
-npm run up              # Docker: Postgres :5432 (rpaas-postgres) + local ServiceNow :8080 (rpaas-servicenow)
+npm run up              # Docker: local ServiceNow :8080 (rpaas-servicenow)
+npm run up:postgres     # Docker Postgres :5432, only for RPAAS_DB=local (default DB is PGaas, see docs/operations/database.md)
 npm run dev             # API :4000 + web :5173, auto-reload; migrations run on server start
 ```
 
@@ -75,7 +76,7 @@ Before calling work done, run `npm run typecheck` and `npm test` (with `TEST_DAT
 - **New API routes** go under `server/src/routes/`, mounted in `app.ts` behind `requireAuth`, with request validation (zod 4). Keep `/webhooks/servicenow` before the JSON parser.
 - **New page URLs** must not collide with app IDs; add any new top-level segment to the reserved list.
 - **Live updates** come from ServiceNow webhooks → server-sent events at `/api/events` → `client/src/hooks/useServerEvents.ts`.
-- Update `README.md` (and screenshots in `docs/screenshots/` if the UI changed) and bump `version` in `package.json` for user-visible changes.
+- Update the matching page under `docs/` (README.md only for quick start; screenshots in `docs/screenshots/` if the UI changed) and bump `version` in `package.json` for user-visible changes.
 
 ## Troubleshooting
 
