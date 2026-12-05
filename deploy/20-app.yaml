@@ -1,0 +1,115 @@
+# RPaaS itself: API + web UI on port 4000. Settings come from the rpaas-config ConfigMap,
+# passwords and keys from the rpaas-secrets Secret (`make secrets`).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rpaas-config
+  namespace: rpaas
+data:
+  APP_BASE_URL: http://localhost:8101      # where you open it: `make port-forward`
+  SN_INSTANCE_URL: http://servicenow:8080  # the Service in 15-servicenow-mock.yaml
+  SN_GRANT_TYPE: client_credentials
+  # port-forward is plain HTTP, so the session cookie must not be Secure. Behind a TLS Ingress: "true".
+  COOKIE_SECURE: "false"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rpaas
+  namespace: rpaas
+  labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
+spec:
+  selector: {app.kubernetes.io/name: rpaas}
+  ports:
+    - name: http
+      port: 4000
+      targetPort: http
+---
+# Evidence images (screenshots uploaded per release).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rpaas-evidence
+  namespace: rpaas
+spec:
+  accessModes: [ReadWriteOnce]   # one node at a time, hence 1 replica below
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rpaas
+  namespace: rpaas
+  labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}     # the evidence disk is ReadWriteOnce
+  selector:
+    matchLabels: {app.kubernetes.io/name: rpaas}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000          # the image's numeric user
+        runAsGroup: 1000
+        fsGroup: 1000            # so the evidence volume is writable
+        seccompProfile: {type: RuntimeDefault}
+      # Runs to completion before the app starts: waits until Postgres accepts connections, so the app
+      # does not exit and restart while the database is still starting (e.g. on the first deploy).
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:17-alpine
+          command: [sh, -c, 'until pg_isready -h postgres -p 5432 -U rpaas; do echo waiting for postgres; sleep 2; done']
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: rpaas
+          image: rpaas:1.5.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4000
+          envFrom:
+            - configMapRef: {name: rpaas-config}
+          env:
+            - name: SESSION_SECRET
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SESSION_SECRET}}
+            - name: SN_CLIENT_ID
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_CLIENT_ID}}
+            - name: SN_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_CLIENT_SECRET}}
+            - name: SN_WEBHOOK_SECRET
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_WEBHOOK_SECRET}}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: POSTGRES_PASSWORD}}
+            # $(VAR) expands a variable defined above in this list.
+            - name: DATABASE_URL
+              value: postgres://rpaas:$(POSTGRES_PASSWORD)@postgres:5432/rpaas
+          volumeMounts:
+            - {name: evidence, mountPath: /data}
+          # /api/health does not touch the database, so a database outage does not restart the pod.
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: evidence
+          persistentVolumeClaim: {claimName: rpaas-evidence}

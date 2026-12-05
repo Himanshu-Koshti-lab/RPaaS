@@ -1,0 +1,81 @@
+# The local ServiceNow stand-in (servicenow-mock/), as in docker-compose. RPaaS calls it at
+# http://servicenow:8080; it sends signed change events back to http://rpaas:4000/webhooks/servicenow.
+apiVersion: v1
+kind: Service
+metadata:
+  name: servicenow
+  namespace: rpaas
+  labels: {app.kubernetes.io/name: servicenow-mock, app.kubernetes.io/part-of: rpaas}
+spec:
+  selector: {app.kubernetes.io/name: servicenow-mock}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: servicenow-data
+  namespace: rpaas
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: servicenow-mock
+  namespace: rpaas
+  labels: {app.kubernetes.io/name: servicenow-mock, app.kubernetes.io/part-of: rpaas}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # one disk (ReadWriteOnce): the old pod must let go before the new one starts
+  selector:
+    matchLabels: {app.kubernetes.io/name: servicenow-mock}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: servicenow-mock, app.kubernetes.io/part-of: rpaas}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: servicenow-mock
+          image: rpaas-servicenow-mock:1.5.2
+          imagePullPolicy: IfNotPresent   # loaded into kind by `make deploy`, not pulled from a registry
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: SN_CLIENT_ID
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_CLIENT_ID}}
+            - name: SN_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_CLIENT_SECRET}}
+            - name: WEBHOOK_SECRET
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_WEBHOOK_SECRET}}
+            - {name: WEBHOOK_URL, value: http://rpaas:4000/webhooks/servicenow}
+            - {name: PUBLIC_URL, value: http://servicenow:8080}
+            - {name: SN_TOKEN_TTL, value: "1800"}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+          readinessProbe:
+            httpGet: {path: /mock/health, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /mock/health, port: http}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: servicenow-data}

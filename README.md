@@ -385,6 +385,26 @@ What a Kubernetes deployment needs from the image:
 | TLS | terminate at the Ingress; the app trusts one proxy hop for `X-Forwarded-Proto`. Over plain HTTP (e.g. `kubectl port-forward`), set `COOKIE_SECURE=false` or sign-in will not stick |
 | Shutdown | `tini` is PID 1, so SIGTERM stops the pod at once |
 
+## Kubernetes (kind)
+
+`deploy/` holds plain Kubernetes manifests that run RPaaS, its Postgres and the local ServiceNow in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`).
+
+```bash
+make deploy          # build both images → kind load → create secrets → kubectl apply → wait for rollout
+make port-forward    # → http://localhost:8101
+make status          # pods, services, volumes
+make undeploy        # deletes the rpaas namespace, data included
+```
+
+| File | What it creates |
+|---|---|
+| `deploy/00-namespace.yaml` | the `rpaas` namespace that holds everything below |
+| `deploy/10-postgres.yaml` | PostgreSQL 17: a StatefulSet with its own 1 Gi volume, behind the headless Service `postgres` |
+| `deploy/15-servicenow-mock.yaml` | the local ServiceNow: Deployment, Service `servicenow` and a volume for its data |
+| `deploy/20-app.yaml` | RPaaS: ConfigMap `rpaas-config`, Service `rpaas`, the evidence volume and the Deployment (an init container waits for Postgres first) |
+
+Passwords and keys are not in git. `make secrets` (run by `make deploy`) creates the Secret `rpaas-secrets` once, with random values. Read one with `kubectl -n rpaas get secret rpaas-secrets -o jsonpath='{.data.SESSION_SECRET}' | base64 -d`. RPaaS runs as one replica, because the evidence volume is `ReadWriteOnce`. `COOKIE_SECURE` is `false` because port-forward is plain HTTP.
+
 ## Commands
 
 | Command | What it does |
