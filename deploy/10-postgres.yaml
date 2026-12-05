@@ -1,0 +1,71 @@
+# PostgreSQL 17 for RPaaS: a StatefulSet (stable pod name postgres-0, its own disk) behind a headless Service.
+# The password comes from the rpaas-secrets Secret (created by `make secrets`, never committed).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: rpaas
+  labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: rpaas}
+spec:
+  clusterIP: None              # headless: the DNS name "postgres" resolves straight to the pod
+  selector: {app.kubernetes.io/name: postgres}
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: rpaas
+  labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: rpaas}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: rpaas}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70            # "postgres" in the alpine image
+        runAsGroup: 70
+        fsGroup: 70              # the volume is made writable for this group
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - {name: POSTGRES_DB, value: rpaas}
+            - {name: POSTGRES_USER, value: rpaas}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: POSTGRES_PASSWORD}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}   # a subfolder: the volume root is not empty
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+          readinessProbe:
+            exec: {command: [sh, -c, 'pg_isready -h 127.0.0.1 -U rpaas -d rpaas']}
+            periodSeconds: 5
+          livenessProbe:
+            exec: {command: [sh, -c, 'pg_isready -h 127.0.0.1 -U rpaas -d rpaas']}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+  # One PersistentVolumeClaim per pod, kept when the pod is deleted or rescheduled.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}

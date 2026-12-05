@@ -1,0 +1,7 @@
+# Everything RPaaS needs lives in this namespace: `kubectl delete namespace rpaas` removes it all, data included.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rpaas
+  labels:
+    app.kubernetes.io/part-of: rpaas
