@@ -1,16 +1,18 @@
 # Run RPaaS in the local kind cluster (see deploy/ and the README's "Kubernetes" section).
-#   make deploy         build images → load into kind → create secrets → apply → wait
+#   make pgaas-token    store the app token a PGaas admin issued (once; asks for it, does not echo it)
+#   make deploy         build images → load into kind → create secrets → apply → wait (the database comes from PGaas)
 #   make port-forward   open http://localhost:8101
-#   make undeploy       delete everything, data included
+#   make undeploy       delete the namespace (the database stays in PGaas)
 
 KIND_CLUSTER ?= learn
 NS           := rpaas
-VERSION      := 1.6.0
+VERSION      := 1.7.0
 IMAGE        := rpaas:$(VERSION)
 MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
 LOCAL_PORT   ?= 8101
+SHELL        := /bin/bash
 
-.PHONY: images kind-load secrets deploy status port-forward undeploy
+.PHONY: images kind-load secrets pgaas-token check-token deploy status port-forward undeploy
 
 images:
 	docker build -t $(IMAGE) .
@@ -19,29 +21,46 @@ images:
 kind-load: images
 	kind load docker-image $(IMAGE) $(MOCK_IMAGE) --name $(KIND_CLUSTER)
 
-## Random passwords and keys, created once. Not regenerated on later runs: Postgres keeps the first password.
+## Random keys, created once and not regenerated (that would sign everyone out). The database password is not
+## here: it comes from PGaas (Secret rpaas-db).
 secrets:
 	@kubectl apply -f deploy/00-namespace.yaml >/dev/null
 	@if kubectl -n $(NS) get secret rpaas-secrets >/dev/null 2>&1; then echo "secret/rpaas-secrets exists, keeping it"; else \
 	  kubectl -n $(NS) create secret generic rpaas-secrets \
-	    --from-literal=POSTGRES_PASSWORD=$$(openssl rand -hex 24) \
 	    --from-literal=SESSION_SECRET=$$(openssl rand -hex 32) \
 	    --from-literal=SN_CLIENT_ID=rpaas-client \
 	    --from-literal=SN_CLIENT_SECRET=$$(openssl rand -hex 24) \
 	    --from-literal=SN_WEBHOOK_SECRET=$$(openssl rand -hex 24); fi
 
-deploy: kind-load secrets
+## The token from PGaas → Registry → rpaas/dev → issue token. pgaas-agent uses it to ask for the database.
+pgaas-token:
+	@kubectl apply -f deploy/00-namespace.yaml >/dev/null
+	@printf "PGaas app token for rpaas/dev: "; stty -echo 2>/dev/null; read token; stty echo 2>/dev/null; echo; \
+	  test -n "$$token" || { echo "no token given"; exit 1; }; \
+	  kubectl -n $(NS) create secret generic rpaas-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
+	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/rpaas-pgaas-token saved"
+	@kubectl -n $(NS) rollout restart deploy/rpaas-pgaas-agent >/dev/null 2>&1 || true
+
+check-token:
+	@kubectl -n $(NS) get secret rpaas-pgaas-token >/dev/null 2>&1 || \
+	  { echo "No PGaas app token yet: ask a PGaas admin to issue one for rpaas/dev, then run: make pgaas-token"; exit 1; }
+
+deploy: kind-load secrets check-token
 	@# Same image tag after a rebuild: if RPaaS was already running, restart it so the pods pick up the new image.
 	@existed=$$(kubectl -n $(NS) get deploy/rpaas -o name 2>/dev/null); \
 	  kubectl apply -f deploy/ && \
 	  if [ -n "$$existed" ]; then kubectl -n $(NS) rollout restart deploy/rpaas deploy/servicenow-mock; fi
-	kubectl -n $(NS) rollout status statefulset/postgres --timeout=180s
+	kubectl -n $(NS) rollout status deploy/rpaas-pgaas-agent --timeout=120s
 	kubectl -n $(NS) rollout status deploy/servicenow-mock --timeout=180s
-	kubectl -n $(NS) rollout status deploy/rpaas --timeout=180s
+	@# The pod waits for the Secret rpaas-db, which pgaas-agent writes once PGaas sends the credentials.
+	kubectl -n $(NS) rollout status deploy/rpaas --timeout=300s || \
+	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/rpaas-pgaas-agent"; exit 1; }
 	@echo "Now: make port-forward  ->  http://localhost:$(LOCAL_PORT)"
 
 status:
 	kubectl -n $(NS) get pods,svc,pvc -o wide
+	@db=$$(kubectl -n $(NS) get secret rpaas-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null | base64 -d); \
+	  echo "database: $${db:-not delivered yet (kubectl -n $(NS) logs deploy/rpaas-pgaas-agent)}"
 
 port-forward:
 	kubectl -n $(NS) port-forward svc/rpaas $(LOCAL_PORT):4000

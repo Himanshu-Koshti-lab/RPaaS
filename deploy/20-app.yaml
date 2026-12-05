@@ -1,5 +1,6 @@
-# RPaaS itself: API + web UI on port 4000. Settings come from the rpaas-config ConfigMap,
-# passwords and keys from the rpaas-secrets Secret (`make secrets`).
+# RPaaS itself: API + web UI on port 4000. Settings come from the rpaas-config ConfigMap, keys from the
+# rpaas-secrets Secret (`make secrets`). Its PostgreSQL database comes from PGaas: pgaas-agent
+# (30-pgaas-agent.yaml) writes DATABASE_URL to the Secret "rpaas-db". The pod waits until that Secret exists.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -51,7 +52,7 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
     spec:
-      # No Docker-link style env vars (RPAAS_PORT=tcp://..., POSTGRES_PORT=...) for every Service:
+      # No Docker-link style env vars (RPAAS_PORT=tcp://..., SERVICENOW_PORT=...) for every Service:
       # they can clash with app settings, and Services are found by DNS anyway.
       enableServiceLinks: false
       securityContext:
@@ -60,22 +61,9 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000            # so the evidence volume is writable
         seccompProfile: {type: RuntimeDefault}
-      # Runs to completion before the app starts: waits until Postgres accepts connections, so the app
-      # does not exit and restart while the database is still starting (e.g. on the first deploy).
-      initContainers:
-        - name: wait-for-postgres
-          image: postgres:17-alpine
-          command: [sh, -c, 'until pg_isready -h postgres -p 5432 -U rpaas; do echo waiting for postgres; sleep 2; done']
-          resources:
-            requests: {cpu: 10m, memory: 16Mi}
-            limits: {memory: 64Mi}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
       containers:
         - name: rpaas
-          image: rpaas:1.6.0
+          image: rpaas:1.7.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -91,11 +79,9 @@ spec:
               valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_CLIENT_SECRET}}
             - name: SN_WEBHOOK_SECRET
               valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SN_WEBHOOK_SECRET}}
-            - name: POSTGRES_PASSWORD
-              valueFrom: {secretKeyRef: {name: rpaas-secrets, key: POSTGRES_PASSWORD}}
-            # $(VAR) expands a variable defined above in this list.
+            # The database from PGaas (rpaas-dev-host-request-db), written by pgaas-agent.
             - name: DATABASE_URL
-              value: postgres://rpaas:$(POSTGRES_PASSWORD)@postgres:5432/rpaas
+              valueFrom: {secretKeyRef: {name: rpaas-db, key: DATABASE_URL}}
           volumeMounts:
             - {name: evidence, mountPath: /data}
           # /api/health does not touch the database, so a database outage does not restart the pod.
