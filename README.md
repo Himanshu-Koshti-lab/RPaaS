@@ -358,7 +358,32 @@ Settings are read from `.env`; `.env.example` lists them all.
 | `SN_TIMEOUT_MS` | ServiceNow request timeout | `15000` |
 | `DATABASE_URL` | Postgres connection | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
 | `POSTGRES_PASSWORD` | Password for the Docker Postgres (read by `docker compose`; keep `DATABASE_URL` in step) | `rpaas-dev-password` |
-| `EVIDENCE_DIR` | Where evidence images are stored | `./evidence` |
+| `EVIDENCE_DIR` | Where evidence images are stored | `./evidence` (`/data/evidence` in the container image) |
+| `COOKIE_SECURE` | Session cookie `Secure` flag: `true`, `false` (plain-HTTP sign-in) or `auto` (follows `X-Forwarded-Proto`) | `true` when `NODE_ENV=production`, else `false` |
+
+## Container image
+
+The `Dockerfile` builds one image with the API and the built web app, served on port 4000. All settings come from the environment variables in [Configuration](#configuration); nothing secret is in the image.
+
+```bash
+docker build -t rpaas:1.5.2 .
+docker compose --profile app up -d --build   # Postgres + local ServiceNow + the app → http://localhost:4000
+```
+
+The `app` compose profile is opt-in, so `npm run up` still starts only Postgres and the local ServiceNow. Stop `npm run dev` first, because both use port 4000.
+
+What a Kubernetes deployment needs from the image:
+
+| | |
+|---|---|
+| Port | `4000` (`PORT`) |
+| Probes | liveness and readiness: `GET /api/health`. `/api/health/db` also checks Postgres; don't use it for liveness, or a database outage restarts every pod |
+| User | UID/GID `1000`, so `runAsNonRoot: true` works; the filesystem can be read-only apart from `/data` |
+| Storage | evidence images go to `/data/evidence`: mount a PersistentVolumeClaim at `/data` and set `fsGroup: 1000` so the app can write to it. With more than one replica it must be `ReadWriteMany` (or move evidence to object storage) |
+| Secrets | `SESSION_SECRET`, `SN_CLIENT_SECRET`, `SN_WEBHOOK_SECRET`, `DATABASE_URL` from a Secret |
+| Database | migrations run at start-up under an advisory lock, so several replicas can start together |
+| TLS | terminate at the Ingress; the app trusts one proxy hop for `X-Forwarded-Proto`. Over plain HTTP (e.g. `kubectl port-forward`), set `COOKIE_SECURE=false` or sign-in will not stick |
+| Shutdown | `tini` is PID 1, so SIGTERM stops the pod at once |
 
 ## Commands
 

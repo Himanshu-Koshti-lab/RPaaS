@@ -14,6 +14,9 @@ const schema = z.object({
   SN_WEBHOOK_SECRET: z.string().min(8),
   SN_TIMEOUT_MS: z.coerce.number().default(15000),
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, 'expected postgres://user:pass@host:port/db'),
+  // Session cookie "Secure" flag. Default: on in production. "auto" follows the request (X-Forwarded-Proto behind a proxy),
+  // "false" allows plain-HTTP sign-in, e.g. through kubectl port-forward or a local container.
+  COOKIE_SECURE: z.enum(['true', 'false', 'auto']).optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -21,4 +24,7 @@ if (!parsed.success) {
   console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
-export const config = parsed.data;
+export const config = {
+  ...parsed.data,
+  COOKIE_SECURE: ({ true: true, false: false, auto: 'auto' } as const)[parsed.data.COOKIE_SECURE ?? (parsed.data.NODE_ENV === 'production' ? 'true' : 'false')],
+};
