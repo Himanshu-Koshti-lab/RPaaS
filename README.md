@@ -40,17 +40,17 @@ To run a Spring Boot or Node.js project on RPaaS, [PGaas](https://github.com/Him
 
 ## Quick start
 
-**You need:** Node.js 20+ and Docker with Compose. Your user must be in the `docker` group (`sudo usermod -aG docker $USER`, then log out and back in).
+**You need:** Node.js 20+, Docker with Compose, and `kubectl` pointing at the kind cluster where [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) runs and RPaaS was deployed once (`make deploy`, see [Kubernetes (kind)](#kubernetes-kind)). Your user must be in the `docker` group (`sudo usermod -aG docker $USER`, then log out and back in).
 
 ```bash
 git clone https://github.com/Himanshu-Koshti-lab/RPaaS.git && cd RPaaS
 cp .env.example .env     # defaults point at the local ServiceNow
 npm install
-npm run up               # Postgres (:5432) and local ServiceNow (:8080) in Docker
-npm run dev              # app on http://localhost:5173 (creates the database tables on start)
+npm run up               # local ServiceNow (:8080) in Docker
+npm run dev              # app on http://localhost:5173, on RPaaS's PGaas database (tables are created on start)
 ```
 
-Postgres needs Docker (or any Postgres 14+ that `DATABASE_URL` points to). The local ServiceNow can also run without Docker: `npm run sn:local`.
+The database is **RPaaS's PostgreSQL database from PGaas**, the same one the kind deployment uses: see [Postgres](#postgres). No cluster at hand? `npm run up:postgres`, then `RPAAS_DB=local npm run dev` uses a Postgres in Docker instead. The local ServiceNow can also run without Docker: `npm run sn:local`.
 
 Open **http://localhost:5173**, sign in, and use **Applications → Register application** to add your first application.
 
@@ -65,7 +65,9 @@ Open **http://localhost:5173**, sign in, and use **Applications → Register app
 | `david.loo@example.com` | David Loo |
 | `admin@example.com` | System Administrator |
 
-**Postgres** (from `docker compose`):
+**Postgres:** RPaaS's database comes from PGaas (`rpaas-dev-host-request-db`), and its password is never written down: `npm run db:psql` opens a shell, and PGaas → **Managed databases** → **connection details** shows it to admins. See [Postgres](#postgres).
+
+With `RPAAS_DB=local`, the Docker Postgres (`npm run up:postgres`):
 
 | | |
 |---|---|
@@ -235,7 +237,11 @@ These application IDs are reserved because they clash with app URLs: `api`, `web
 
 ## Postgres
 
-RPaaS uses **PostgreSQL 17** (`postgres:17-alpine`), started by `docker compose` as the `postgres` service (container `rpaas-postgres`). Its data lives in the Docker volume `rpaas_postgres-data`, so it survives container restarts and rebuilds. The app connects through `DATABASE_URL` in `.env`.
+RPaaS stores everything in **PostgreSQL**, in a database it gets from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas): `rpaas-dev-host-request-db`. Nobody creates it or handles its password ([how it works, with flow charts](docs/database.md)):
+
+- **In Kubernetes**, pgaas-agent receives the credentials from PGaas and writes `DATABASE_URL` to the Secret `rpaas-db`, which the app reads.
+- **On your machine**, `npm run dev` and every `npm run db:*` command run through `scripts/with-db.sh`. It reads that Secret from the cluster, opens a port-forward to PGaas's PostgreSQL on `localhost:15432` (or reuses one), and sets `DATABASE_URL` for the command. The password is never printed or written to a file. So local runs and the cluster share the same data.
+- **`RPAAS_DB=local`** uses `DATABASE_URL` from `.env` instead: the Docker Postgres from `npm run up:postgres` (volume `rpaas_postgres-data`), or any other Postgres.
 
 ### Tables
 
@@ -280,8 +286,8 @@ Invalid files are reported and skipped, and the command then exits with an error
 
 | Tool | How |
 |---|---|
-| SQL shell | `npm run db:psql` |
-| GUI (DBeaver, pgAdmin, TablePlus, DataGrip) | Host `localhost`, port `5432`, database `rpaas`, user `rpaas`, password `rpaas-dev-password` |
+| SQL shell | `npm run db:psql` (runs `psql` from the `postgres:17-alpine` image, so no local client is needed) |
+| GUI (DBeaver, pgAdmin, TablePlus, DataGrip) | PGaas → **Managed databases** → `rpaas-dev-host-request-db` → **connection details**, with PGaas's `make db-port-forward` running (host `localhost`, port `15432`) |
 | Health check | http://localhost:4000/api/health/db |
 
 ### Backup and restore
@@ -291,22 +297,21 @@ Invalid files are reported and skipped, and the command then exits with an error
 | `npm run db:backup` | Writes a full SQL dump to `backups/rpaas-<date>-<time>.sql` (git-ignored) |
 | `npm run db:restore -- backups/<file>.sql` | Replaces the database contents with that dump |
 
-Backups don't include evidence image files. Back up the `evidence/` folder alongside them.
+Both work on whichever database is in use (PGaas, or `.env` with `RPAAS_DB=local`), with `pg_dump` and `psql` from the `postgres:17-alpine` image. Backups don't include evidence image files. Back up the `evidence/` folder alongside them.
 
 ### Starting over
 
-To delete all database data:
-1. Stop the app.
-2. Run `docker compose rm -sf postgres && docker volume rm rpaas_postgres-data`.
-3. Run `npm run up`. The tables are recreated when the server next starts.
+To delete all data and start with empty tables: PGaas → **Managed databases** → `rpaas-dev-host-request-db` → **wipe**, then restart the app (in kind: `kubectl -n rpaas rollout restart deploy/rpaas`). The tables are recreated when the server starts. Wipe keeps the database, its login and password, so nothing else changes.
 
-**This permanently deletes all applications, releases and the audit log.** Take a backup first if you might need them.
+**This permanently deletes all applications, releases and the audit log, for the cluster and local runs alike.** Take a backup first (`npm run db:backup`) if you might need them.
+
+With `RPAAS_DB=local`: stop the app, run `docker compose rm -sf postgres && docker volume rm rpaas_postgres-data`, then `npm run up:postgres`.
 
 ### Using your own Postgres
 
 Any PostgreSQL 14 or newer works, for example a managed service like RDS, Cloud SQL, Azure or Supabase.
 1. Create an empty database and a user that owns it.
-2. Set `DATABASE_URL` in `.env`. Add `?sslmode=require` if the provider requires SSL.
+2. Set `DATABASE_URL` in `.env` (add `?sslmode=require` if the provider requires SSL), and run with `RPAAS_DB=local`. In Kubernetes, put `DATABASE_URL` in the Secret the app reads instead of `rpaas-db`.
 3. Start the server. The tables are created automatically.
 4. Run `npm run db:import -- <file-or-folder>` if you have application JSON files to load.
 
@@ -317,7 +322,8 @@ The repository tests need a database, and run only when `TEST_DATABASE_URL` is s
 | Command | |
 |---|---|
 | `npm test` | Runs the tests; database tests are skipped |
-| `TEST_DATABASE_URL=postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas npm test` | Runs all tests against the Docker Postgres |
+| `npm run test:db` | Runs all tests against the PGaas database (in the `rpaas_test` schema, which is dropped afterwards) |
+| `TEST_DATABASE_URL=postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas npm test` | Runs all tests against the Docker Postgres (`npm run up:postgres`) |
 
 ---
 
@@ -356,7 +362,8 @@ Settings are read from `.env`; `.env.example` lists them all.
 | `SN_USERNAME`, `SN_PASSWORD` | Integration user, for the `password` grant | (empty) |
 | `SN_WEBHOOK_SECRET` | Secret for verifying ServiceNow notifications | mock value |
 | `SN_TIMEOUT_MS` | ServiceNow request timeout | `15000` |
-| `DATABASE_URL` | Postgres connection | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
+| `DATABASE_URL` | Postgres connection. Set for you from PGaas by `npm run dev` and in Kubernetes; the `.env` value is used with `RPAAS_DB=local` | `postgres://rpaas:rpaas-dev-password@localhost:5432/rpaas` |
+| `RPAAS_DB` | `local`: use `.env`'s `DATABASE_URL` instead of the PGaas database (scripts only) | (PGaas) |
 | `POSTGRES_PASSWORD` | Password for the Docker Postgres (read by `docker compose`; keep `DATABASE_URL` in step) | `rpaas-dev-password` |
 | `EVIDENCE_DIR` | Where evidence images are stored | `./evidence` (`/data/evidence` in the container image) |
 | `COOKIE_SECURE` | Session cookie `Secure` flag: `true`, `false` (plain-HTTP sign-in) or `auto` (follows `X-Forwarded-Proto`) | `true` when `NODE_ENV=production`, else `false` |
@@ -366,11 +373,11 @@ Settings are read from `.env`; `.env.example` lists them all.
 The `Dockerfile` builds one image with the API and the built web app, served on port 4000. All settings come from the environment variables in [Configuration](#configuration); nothing secret is in the image.
 
 ```bash
-docker build -t rpaas:1.6.0 .
-docker compose --profile app up -d --build   # Postgres + local ServiceNow + the app → http://localhost:4000
+docker build -t rpaas:1.7.0 .
+docker compose --profile app up -d --build   # the app with its own Postgres + local ServiceNow → http://localhost:4000
 ```
 
-The `app` compose profile is opt-in, so `npm run up` still starts only Postgres and the local ServiceNow. Stop `npm run dev` first, because both use port 4000.
+The `app` compose profile is opt-in and self-contained: it runs the image with a Docker Postgres, for trying the image without a cluster. `npm run up` starts only the local ServiceNow. Stop `npm run dev` first, because both use port 4000.
 
 What a Kubernetes deployment needs from the image:
 
@@ -380,44 +387,56 @@ What a Kubernetes deployment needs from the image:
 | Probes | liveness and readiness: `GET /api/health`. `/api/health/db` also checks Postgres; don't use it for liveness, or a database outage restarts every pod |
 | User | UID/GID `1000`, so `runAsNonRoot: true` works; the filesystem can be read-only apart from `/data` |
 | Storage | evidence images go to `/data/evidence`: mount a PersistentVolumeClaim at `/data` and set `fsGroup: 1000` so the app can write to it. With more than one replica it must be `ReadWriteMany` (or move evidence to object storage) |
-| Secrets | `SESSION_SECRET`, `SN_CLIENT_SECRET`, `SN_WEBHOOK_SECRET`, `DATABASE_URL` from a Secret |
+| Secrets | `SESSION_SECRET`, `SN_CLIENT_SECRET`, `SN_WEBHOOK_SECRET` from a Secret; `DATABASE_URL` from the Secret pgaas-agent writes (`rpaas-db`) |
 | Database | migrations run at start-up under an advisory lock, so several replicas can start together |
 | TLS | terminate at the Ingress; the app trusts one proxy hop for `X-Forwarded-Proto`. Over plain HTTP (e.g. `kubectl port-forward`), set `COOKIE_SECURE=false` or sign-in will not stick |
 | Shutdown | `tini` is PID 1, so SIGTERM stops the pod at once |
 
 ## Kubernetes (kind)
 
-`deploy/` holds plain Kubernetes manifests that run RPaaS, its Postgres and the local ServiceNow in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`).
+`deploy/` holds plain Kubernetes manifests that run RPaaS and the local ServiceNow in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`). The database comes from **[PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)** in the same cluster ([flow charts](docs/database.md)):
+
+1. PGaas's [`registry/databases.json`](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/registry/databases.json) lists `rpaas/dev`, with the address of the agent below.
+2. A PGaas admin issues the app token (PGaas → **Registry** → **issue token**). Store it once with `make pgaas-token`; it asks for the token and does not echo it.
+3. [pgaas-agent](https://github.com/Himanshu-Koshti-lab/PGaas/tree/main/agent) asks PGaas for the database. PGaas creates `rpaas-dev-host-request-db` and sends the credentials to the agent, which checks their signature and writes `DATABASE_URL` to the Secret `rpaas-db`.
+4. RPaaS reads `DATABASE_URL` from that Secret. The pod waits until it exists, then starts and creates its tables.
 
 ```bash
-make deploy          # build both images → kind load → create secrets → kubectl apply → wait for rollout
+make pgaas-token     # once: the app token from a PGaas admin
+make deploy          # build both images → kind load → create secrets → kubectl apply → wait for the agent and the app
 make port-forward    # → http://localhost:8101
-make status          # pods, services, volumes
-make undeploy        # deletes the rpaas namespace, data included
+make status          # pods, services, volumes, and which database was delivered
+make undeploy        # deletes the rpaas namespace (the database stays in PGaas)
 ```
+
+`make deploy` needs PGaas running in the cluster and the `pgaas-agent` image (`make agent-image` in the PGaas repo). If RPaaS does not start, `kubectl -n rpaas logs deploy/rpaas-pgaas-agent` says why (for example, a wrong token or a registry entry not merged yet).
 
 | File | What it creates |
 |---|---|
 | `deploy/00-namespace.yaml` | the `rpaas` namespace that holds everything below |
-| `deploy/10-postgres.yaml` | PostgreSQL 17: a StatefulSet with its own 1 Gi volume, behind the headless Service `postgres` |
 | `deploy/15-servicenow-mock.yaml` | the local ServiceNow: Deployment, Service `servicenow` and a volume for its data |
-| `deploy/20-app.yaml` | RPaaS: ConfigMap `rpaas-config`, Service `rpaas`, the evidence volume and the Deployment (an init container waits for Postgres first) |
+| `deploy/20-app.yaml` | RPaaS: ConfigMap `rpaas-config`, Service `rpaas`, the evidence volume and the Deployment (reads `DATABASE_URL` from `rpaas-db`) |
+| `deploy/30-pgaas-agent.yaml` | pgaas-agent: its ServiceAccount, a Role that may write only `rpaas-db`, its Service (the registry address) and Deployment |
 
-Passwords and keys are not in git. `make secrets` (run by `make deploy`) creates the Secret `rpaas-secrets` once, with random values. Read one with `kubectl -n rpaas get secret rpaas-secrets -o jsonpath='{.data.SESSION_SECRET}' | base64 -d`. RPaaS runs as one replica, because the evidence volume is `ReadWriteOnce`. `COOKIE_SECURE` is `false` because port-forward is plain HTTP.
+Keys are not in git. `make secrets` (run by `make deploy`) creates the Secret `rpaas-secrets` once, with random values. Read one with `kubectl -n rpaas get secret rpaas-secrets -o jsonpath='{.data.SESSION_SECRET}' | base64 -d`. RPaaS runs as one replica, because the evidence volume is `ReadWriteOnce`. `COOKIE_SECURE` is `false` because port-forward is plain HTTP.
+
+**Moving from 1.6.0:** RPaaS no longer runs its own Postgres, and `kubectl apply` does not delete the old one. Its data is not copied: if you need it, back it up first with `kubectl -n rpaas exec postgres-0 -- pg_dump -U rpaas -d rpaas --clean --if-exists --no-owner > old.sql` and load it with `npm run db:restore -- old.sql`. Then remove it: `kubectl -n rpaas delete statefulset postgres service postgres pvc data-postgres-0`.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start the API (port 4000) and the web app (port 5173) with auto-reload |
-| `npm run up` / `npm run down` | Start or stop Postgres and the local ServiceNow in Docker (data is kept) |
-| `npm run logs` | Follow the Docker logs (Postgres and local ServiceNow, including notifications sent to the app) |
+| `npm run dev` | Start the API (port 4000) and the web app (port 5173) with auto-reload, on the PGaas database |
+| `npm run up` / `npm run down` | Start or stop the local ServiceNow in Docker (data is kept) |
+| `npm run up:postgres` | Start a Postgres in Docker, for `RPAAS_DB=local` |
+| `npm run logs` | Follow the Docker logs (local ServiceNow, including notifications sent to the app) |
 | `npm run db:import -- <file-or-folder>` | Load application JSON files into the database |
 | `npm run db:backup` / `npm run db:restore -- <file>` | Back up or restore the database |
-| `npm run db:psql` | Open a SQL shell on the Postgres container |
+| `npm run db:psql` | Open a SQL shell on the database in use |
 | `npm run sn:reset` | Restore the local ServiceNow sample data |
 | `npm run sn:local` | Run the local ServiceNow without Docker |
 | `npm test` | Run the tests (database tests run when `TEST_DATABASE_URL` is set) |
+| `npm run test:db` | Run all tests, including database tests, against the PGaas database |
 | `npm run typecheck` | Type-check the server and client |
 | `npm run build` then `npm start` | Production build, served on one port (4000) |
 
@@ -453,8 +472,9 @@ Passwords and keys are not in git. `make secrets` (run by `make deploy`) creates
 |---|---|
 | `permission denied … docker.sock` | Add your user to the `docker` group (see Quick start) |
 | "No active ServiceNow user" at sign-in | Use one of the emails above; run `npm run sn:reset` if the data was changed |
-| Server exits with "Could not prepare the database" | Postgres isn't running: `npm run up`, then check `DATABASE_URL` in `.env` |
-| Port 5432 is already in use | Another Postgres is running. Stop it, or change the published port in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in `DATABASE_URL` |
+| `pgaas-db: no Secret rpaas-db in the cluster yet` | Deploy RPaaS once (`make deploy`), or check `kubectl -n rpaas logs deploy/rpaas-pgaas-agent`. Without a cluster: `RPAAS_DB=local` |
+| Server exits with "Could not prepare the database" | PGaas's PostgreSQL isn't reachable (is the kind cluster running?). With `RPAAS_DB=local`: `npm run up:postgres`, then check `DATABASE_URL` in `.env` |
+| Port 5432 is already in use (`RPAAS_DB=local`) | Another Postgres is running. Stop it, or change the published port in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in `DATABASE_URL` |
 | `password authentication failed for user "rpaas"` | `POSTGRES_PASSWORD` only takes effect when the volume is first created. Use the original password, or start over (see Postgres → Starting over) |
 | Applications page is empty after switching to Postgres | Load your old JSON files: `npm run db:import -- <folder>` |
 | `/api/health/servicenow` returns 503 | Local ServiceNow isn't running: `npm run up` or `npm run sn:local` |
