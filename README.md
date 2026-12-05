@@ -366,7 +366,7 @@ Settings are read from `.env`; `.env.example` lists them all.
 The `Dockerfile` builds one image with the API and the built web app, served on port 4000. All settings come from the environment variables in [Configuration](#configuration); nothing secret is in the image.
 
 ```bash
-docker build -t rpaas:1.5.2 .
+docker build -t rpaas:1.6.0 .
 docker compose --profile app up -d --build   # Postgres + local ServiceNow + the app → http://localhost:4000
 ```
 
