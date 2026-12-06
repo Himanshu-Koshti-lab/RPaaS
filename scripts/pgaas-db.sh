@@ -10,25 +10,27 @@
 # RPAAS_DB=local uses DATABASE_URL from .env instead (the Docker Postgres from `npm run up`).
 
 PGAAS_LOCAL_PORT="${PGAAS_LOCAL_PORT:-15432}"
+# RPaaS and PGaas share one namespace per environment (infra-dev, ...).
+RPAAS_NS="${RPAAS_NS:-infra-dev}"
 PGAAS_PF_PID_FILE="${PGAAS_PF_PID_FILE:-$(pwd)/.pgaas-port-forward.pid}"
 
 _pgaas_fail() { echo "pgaas-db: $*" >&2; return 1; }
 
 _pgaas_port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PGAAS_LOCAL_PORT") 2>/dev/null; }
 
-_pgaas_get() { kubectl -n rpaas get secret rpaas-db -o jsonpath="{.data.$1}" | base64 -d; }
+_pgaas_get() { kubectl -n "$RPAAS_NS" get secret rpaas-db -o jsonpath="{.data.$1}" | base64 -d; }
 
 pgaas_db_env() {
   command -v kubectl >/dev/null || { _pgaas_fail "kubectl not found (or set RPAAS_DB=local)"; return 1; }
-  if [ -z "$(kubectl -n rpaas get secret rpaas-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)" ]; then
+  if [ -z "$(kubectl -n "$RPAAS_NS" get secret rpaas-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)" ]; then
     _pgaas_fail "no Secret rpaas-db in the cluster yet. Run 'make deploy' once (it gets the database from PGaas),
-           or check: kubectl -n rpaas logs deploy/rpaas-pgaas-agent.  Docker Postgres instead: RPAAS_DB=local"
+           or check: kubectl -n $RPAAS_NS logs deploy/rpaas-pgaas-agent.  Docker Postgres instead: RPAAS_DB=local"
     return 1
   fi
 
   # Reuse a port-forward that is already there (PGaas's `make db-port-forward` uses the same port), else start one.
   if ! _pgaas_port_open; then
-    kubectl -n pgaas port-forward svc/postgres "$PGAAS_LOCAL_PORT:5432" >/dev/null 2>&1 &
+    kubectl -n "$RPAAS_NS" port-forward svc/postgres "$PGAAS_LOCAL_PORT:5432" >/dev/null 2>&1 &
     echo $! > "$PGAAS_PF_PID_FILE"
     for _ in $(seq 1 30); do _pgaas_port_open && break; sleep 0.3; done
     _pgaas_port_open || { _pgaas_fail "could not reach PGaas PostgreSQL on localhost:$PGAAS_LOCAL_PORT"; return 1; }

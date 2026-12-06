@@ -29,7 +29,7 @@ Migrations run **automatically when the server starts**. They run in order, unde
 
 This **permanently deletes all data**, for the cluster and for local runs. Run `npm run db:backup` first.
 
-- **PGaas:** go to PGaas → **Managed databases** → `rpaas-dev-host-request-db` → **wipe**, then restart the app (`kubectl -n rpaas rollout restart deploy/rpaas`).
+- **PGaas:** go to PGaas → **Managed databases** → `rpaas-dev-host-request-db` → **wipe**, then restart the app (`kubectl -n infra-dev rollout restart deploy/rpaas`).
 - **Local:** stop the app, then run:
 
   ```bash

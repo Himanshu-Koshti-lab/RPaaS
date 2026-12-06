@@ -4,7 +4,6 @@ apiVersion: v1
 kind: Service
 metadata:
   name: servicenow
-  namespace: rpaas
   labels: {app.kubernetes.io/name: servicenow-mock, app.kubernetes.io/part-of: rpaas}
 spec:
   selector: {app.kubernetes.io/name: servicenow-mock}
@@ -17,7 +16,6 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: servicenow-data
-  namespace: rpaas
 spec:
   accessModes: [ReadWriteOnce]
   resources:
@@ -27,7 +25,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: servicenow-mock
-  namespace: rpaas
   labels: {app.kubernetes.io/name: servicenow-mock, app.kubernetes.io/part-of: rpaas}
 spec:
   replicas: 1
