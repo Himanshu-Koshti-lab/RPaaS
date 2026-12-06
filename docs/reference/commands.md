@@ -27,6 +27,6 @@
 | `make deploy` | Builds the images, loads them into kind, creates the Secrets, applies the manifests and waits for them |
 | `make port-forward` | Opens http://localhost:8101 |
 | `make status` | Shows pods, services, volumes and which database was delivered |
-| `make undeploy` | Deletes the `rpaas` namespace. The database stays in PGaas. |
+| `make undeploy` | Deletes RPaaS, the local ServiceNow, their volumes and keys. The shared `infra-dev` namespace and the database in PGaas stay. |
 
 See [Deployment](../operations/deployment.md) for details.

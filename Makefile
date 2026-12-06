@@ -1,11 +1,14 @@
 # Run RPaaS in the local kind cluster (see deploy/ and the README's "Kubernetes" section).
+# ENV picks the environment (default dev): namespace infra-$(ENV), shared with PGaas; manifests deploy/overlays/$(ENV)/.
 #   make pgaas-token    store the app token a PGaas admin issued (once; asks for it, does not echo it)
 #   make deploy         build images → load into kind → create secrets → apply → wait (the database comes from PGaas)
 #   make port-forward   open http://localhost:8101
-#   make undeploy       delete the namespace (the database stays in PGaas)
+#   make undeploy       delete RPaaS, the mock and their data (the shared namespace and the database in PGaas stay)
 
 KIND_CLUSTER ?= learn
-NS           := rpaas
+ENV          ?= dev
+NS           := infra-$(ENV)
+OVERLAY      := deploy/overlays/$(ENV)
 VERSION      := 1.7.1
 IMAGE        := rpaas:$(VERSION)
 MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
@@ -24,7 +27,7 @@ kind-load: images
 ## Random keys, created once and not regenerated (that would sign everyone out). The database password is not
 ## here: it comes from PGaas (Secret rpaas-db).
 secrets:
-	@kubectl apply -f deploy/00-namespace.yaml >/dev/null
+	@kubectl apply -f $(OVERLAY)/namespace.yaml >/dev/null
 	@if kubectl -n $(NS) get secret rpaas-secrets >/dev/null 2>&1; then echo "secret/rpaas-secrets exists, keeping it"; else \
 	  kubectl -n $(NS) create secret generic rpaas-secrets \
 	    --from-literal=SESSION_SECRET=$$(openssl rand -hex 32) \
@@ -34,8 +37,8 @@ secrets:
 
 ## The token from PGaas → Registry → rpaas/dev → issue token. pgaas-agent uses it to ask for the database.
 pgaas-token:
-	@kubectl apply -f deploy/00-namespace.yaml >/dev/null
-	@printf "PGaas app token for rpaas/dev: "; stty -echo 2>/dev/null; read token; stty echo 2>/dev/null; echo; \
+	@kubectl apply -f $(OVERLAY)/namespace.yaml >/dev/null
+	@printf "PGaas app token for rpaas/$(ENV): "; stty -echo 2>/dev/null; read token; stty echo 2>/dev/null; echo; \
 	  test -n "$$token" || { echo "no token given"; exit 1; }; \
 	  kubectl -n $(NS) create secret generic rpaas-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
 	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/rpaas-pgaas-token saved"
@@ -43,12 +46,12 @@ pgaas-token:
 
 check-token:
 	@kubectl -n $(NS) get secret rpaas-pgaas-token >/dev/null 2>&1 || \
-	  { echo "No PGaas app token yet: ask a PGaas admin to issue one for rpaas/dev, then run: make pgaas-token"; exit 1; }
+	  { echo "No PGaas app token yet: ask a PGaas admin to issue one for rpaas/$(ENV), then run: make pgaas-token"; exit 1; }
 
 deploy: kind-load secrets check-token
 	@# Same image tag after a rebuild: if RPaaS was already running, restart it so the pods pick up the new image.
 	@existed=$$(kubectl -n $(NS) get deploy/rpaas -o name 2>/dev/null); \
-	  kubectl apply -f deploy/ && \
+	  kubectl apply -k $(OVERLAY) && \
 	  if [ -n "$$existed" ]; then kubectl -n $(NS) rollout restart deploy/rpaas deploy/servicenow-mock; fi
 	kubectl -n $(NS) rollout status deploy/rpaas-pgaas-agent --timeout=120s
 	kubectl -n $(NS) rollout status deploy/servicenow-mock --timeout=180s
@@ -65,5 +68,7 @@ status:
 port-forward:
 	kubectl -n $(NS) port-forward svc/rpaas $(LOCAL_PORT):4000
 
+## The namespace is shared with the other infra apps, so only RPaaS's own objects go, volumes and keys included.
 undeploy:
-	kubectl delete namespace $(NS) --ignore-not-found
+	kubectl -n $(NS) delete -k deploy/base --ignore-not-found
+	kubectl -n $(NS) delete secret/rpaas-secrets secret/rpaas-pgaas-token secret/rpaas-db --ignore-not-found

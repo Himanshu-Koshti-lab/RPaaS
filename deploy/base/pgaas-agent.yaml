@@ -2,7 +2,7 @@
 # and writes its connection details to the Secret "rpaas-db".
 #
 # 1. PGaas lets it in because registry/databases.json in the PGaas repo lists
-#      {"app": "rpaas", "env": "dev", "url": "http://rpaas-pgaas-agent.rpaas.svc.cluster.local:8080"}
+#      {"app": "rpaas", "env": "dev", "url": "http://rpaas-pgaas-agent.infra-dev.svc.cluster.local:8080"}
 # 2. It proves who it is with the app token a PGaas admin issued (Registry screen), kept in the Secret
 #    "rpaas-pgaas-token" (`make pgaas-token`).
 # 3. PGaas creates rpaas-dev-host-request-db and POSTs the credentials, signed, to the url above.
@@ -10,7 +10,6 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: rpaas-pgaas-agent
-  namespace: rpaas
   labels: {app.kubernetes.io/name: rpaas-pgaas-agent, app.kubernetes.io/part-of: rpaas}
 ---
 # It may write only the one Secret. "create" cannot be limited to a name in Kubernetes RBAC, so it can create
@@ -19,7 +18,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: rpaas-pgaas-agent
-  namespace: rpaas
 rules:
   - apiGroups: [""]
     resources: [secrets]
@@ -33,16 +31,14 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: rpaas-pgaas-agent
-  namespace: rpaas
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rpaas-pgaas-agent}
 subjects:
-  - {kind: ServiceAccount, name: rpaas-pgaas-agent, namespace: rpaas}
+  - {kind: ServiceAccount, name: rpaas-pgaas-agent}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: rpaas-pgaas-agent
-  namespace: rpaas
   labels: {app.kubernetes.io/name: rpaas-pgaas-agent, app.kubernetes.io/part-of: rpaas}
 spec:
   selector: {app.kubernetes.io/name: rpaas-pgaas-agent}
@@ -55,7 +51,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rpaas-pgaas-agent
-  namespace: rpaas
   labels: {app.kubernetes.io/name: rpaas-pgaas-agent, app.kubernetes.io/part-of: rpaas}
 spec:
   replicas: 1
@@ -81,8 +76,8 @@ spec:
               containerPort: 8080
           env:
             - {name: PGAAS_APP, value: rpaas}
-            - {name: PGAAS_ENV, value: dev}
-            - {name: PGAAS_URL, value: "http://pgaas.pgaas.svc.cluster.local:8090"}
+            - {name: PGAAS_ENV, value: ENV}                                      # set by the overlay
+            - {name: PGAAS_URL, value: "http://pgaas.NAMESPACE.svc.cluster.local:8090"}   # set by the overlay
             - {name: SECRET_NAME, value: rpaas-db}
             - name: PGAAS_TOKEN
               valueFrom: {secretKeyRef: {name: rpaas-pgaas-token, key: PGAAS_TOKEN}}

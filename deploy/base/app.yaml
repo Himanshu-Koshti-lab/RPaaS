@@ -1,14 +1,13 @@
 # RPaaS itself: API + web UI on port 4000. Settings come from the rpaas-config ConfigMap, keys from the
 # rpaas-secrets Secret (`make secrets`). Its PostgreSQL database comes from PGaas: pgaas-agent
-# (30-pgaas-agent.yaml) writes DATABASE_URL to the Secret "rpaas-db". The pod waits until that Secret exists.
+# (pgaas-agent.yaml) writes DATABASE_URL to the Secret "rpaas-db". The pod waits until that Secret exists.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: rpaas-config
-  namespace: rpaas
 data:
   APP_BASE_URL: http://localhost:8101      # where you open it: `make port-forward`
-  SN_INSTANCE_URL: http://servicenow:8080  # the Service in 15-servicenow-mock.yaml
+  SN_INSTANCE_URL: http://servicenow:8080  # the Service in servicenow-mock.yaml
   SN_GRANT_TYPE: client_credentials
   # port-forward is plain HTTP, so the session cookie must not be Secure. Behind a TLS Ingress: "true".
   COOKIE_SECURE: "false"
@@ -17,7 +16,6 @@ apiVersion: v1
 kind: Service
 metadata:
   name: rpaas
-  namespace: rpaas
   labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
 spec:
   selector: {app.kubernetes.io/name: rpaas}
@@ -31,7 +29,6 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: rpaas-evidence
-  namespace: rpaas
 spec:
   accessModes: [ReadWriteOnce]   # one node at a time, hence 1 replica below
   resources:
@@ -41,7 +38,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rpaas
-  namespace: rpaas
   labels: {app.kubernetes.io/name: rpaas, app.kubernetes.io/part-of: rpaas}
 spec:
   replicas: 1

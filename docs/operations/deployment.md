@@ -23,7 +23,7 @@ Stop `npm run dev` first, because both use port 4000.
 
 ## Kubernetes (kind)
 
-`deploy/` runs RPaaS and the local ServiceNow in a kind cluster. The cluster is `learn` by default; set `KIND_CLUSTER` to change it. The database comes from PGaas in the same cluster. See [Database from PGaas](database-pgaas.md).
+`deploy/` runs RPaaS and the local ServiceNow in a kind cluster. The cluster is `learn` by default; set `KIND_CLUSTER` to change it. They go into the namespace `infra-<env>`, shared with PGaas and the other infra apps; `ENV` picks the environment, default `dev` (`make deploy ENV=dev`). The database comes from the PGaas of the same environment. See [Database from PGaas](database-pgaas.md).
 
 **You need:** PGaas running in the cluster, the `pgaas-agent` image (`make agent-image` in the PGaas repo), and `rpaas/dev` listed in PGaas's `registry/databases.json`.
 
@@ -32,17 +32,22 @@ make pgaas-token     # once: paste the app token from PGaas → Registry → iss
 make deploy          # build → kind load → secrets → apply → wait
 make port-forward    # → http://localhost:8101
 make status
-make undeploy        # the database stays in PGaas
+make undeploy        # RPaaS's own objects only; the shared namespace and the database in PGaas stay
 ```
 
 | Manifest | Creates |
 |---|---|
-| `00-namespace.yaml` | The `rpaas` namespace |
-| `15-servicenow-mock.yaml` | The local ServiceNow and its volume |
-| `20-app.yaml` | The RPaaS ConfigMap, Service, evidence volume and Deployment |
-| `30-pgaas-agent.yaml` | pgaas-agent, with a Role that can write only the `rpaas-db` Secret |
+| `base/` | What runs in every environment, without a namespace ([Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/), built into `kubectl`) |
+| `overlays/dev/` | The dev environment: the namespace `infra-dev` (labels `group: infra`, `env: dev`), and the PGaas address and environment pgaas-agent uses. `kubectl kustomize deploy/overlays/dev` shows the result |
+| `base/servicenow-mock.yaml` | The local ServiceNow and its volume |
+| `base/app.yaml` | The RPaaS ConfigMap, Service, evidence volume and Deployment |
+| `base/pgaas-agent.yaml` | pgaas-agent, with a Role that can write only the `rpaas-db` Secret |
 
-`make secrets` creates `rpaas-secrets` once, with random values, so no keys are in git. RPaaS runs as one replica, because its evidence volume is `ReadWriteOnce`. If the pod doesn't start, `kubectl -n rpaas logs deploy/rpaas-pgaas-agent` tells you why.
+`make secrets` creates `rpaas-secrets` once, with random values, so no keys are in git. RPaaS runs as one replica, because its evidence volume is `ReadWriteOnce`. If the pod doesn't start, `kubectl -n infra-dev logs deploy/rpaas-pgaas-agent` tells you why.
+
+### Moving from the `rpaas` namespace
+
+Up to 1.7.1 RPaaS ran in its own `rpaas` namespace. In `infra-dev` it starts fresh: new keys, an empty database from the PGaas in `infra-dev`, and an empty local ServiceNow. Remove the old one with `kubectl delete namespace rpaas`.
 
 ### Upgrading from 1.6.0
 
