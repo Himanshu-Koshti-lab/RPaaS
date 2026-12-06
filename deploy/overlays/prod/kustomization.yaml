@@ -1,0 +1,28 @@
+# RPaaS in the prod environment: namespace infra-prod, next to PGaas. Only what differs from deploy/base/ is here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: infra-prod
+resources:
+  - namespace.yaml
+  - ../../base
+patches:
+  # pgaas-agent asks the PGaas of the same environment (in infra-prod) for the registry entry rpaas/prod.
+  - target: {kind: Deployment, name: rpaas-pgaas-agent}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: rpaas-pgaas-agent}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: agent
+                env:
+                  - {name: PGAAS_ENV, value: prod}
+                  - {name: PGAAS_URL, value: "http://pgaas.infra-prod.svc.cluster.local:8090"}
+  # Where you open it: `make port-forward ENV=prod` serves it on localhost:8301.
+  - target: {kind: ConfigMap, name: rpaas-config}
+    patch: |-
+      - op: replace
+        path: /data/APP_BASE_URL
+        value: http://localhost:8301
