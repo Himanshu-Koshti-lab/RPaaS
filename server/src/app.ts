@@ -20,6 +20,7 @@ import events from './routes/events';
 import webhooks from './routes/webhooks';
 import { requireAuth } from './middleware/auth';
 import { errorHandler } from './middleware/error';
+import { metricsHandler, metricsMiddleware } from './metrics';
 
 export function createApp() {
   const app = express();
@@ -32,10 +33,15 @@ export function createApp() {
         res.setHeader('X-Request-Id', id);
         return id;
       },
-      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/metrics' },
       enabled: config.NODE_ENV !== 'test',
     }),
   );
+
+  // Prometheus metrics for the monitoring stack: counters and timings only, no request data. Public, like
+  // /api/health; in Kubernetes only the monitoring stack's Prometheus can reach the pod (NetworkPolicy).
+  app.use(metricsMiddleware);
+  app.get('/metrics', metricsHandler);
 
   app.use('/webhooks/servicenow', webhooks); // before json parser (needs raw body)
 

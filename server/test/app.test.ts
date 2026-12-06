@@ -15,6 +15,19 @@ describe('health & auth guard', () => {
   });
 });
 
+describe('metrics', () => {
+  it('serves Prometheus metrics without a login, by route pattern', async () => {
+    await request(app).get('/api/health').expect(200);
+    await request(app).get('/api/applications').expect(401);
+    const res = await request(app).get('/metrics').expect(200);
+    expect(res.headers['content-type']).toContain('text/plain');
+    expect(res.text).toContain('process_resident_memory_bytes');
+    expect(res.text).toMatch(/http_requests_total\{[^}]*method="GET"[^}]*route="\/api\/health"[^}]*status="200"/);
+    expect(res.text).toContain('http_request_duration_seconds_bucket');
+    expect(res.text).not.toContain('route="/metrics"');
+  });
+});
+
 describe('webhook receiver', () => {
   const body = JSON.stringify({ table: 'incident', sys_id: 'a'.repeat(32), operation: 'update' });
   it('accepts a correctly signed payload', async () => {

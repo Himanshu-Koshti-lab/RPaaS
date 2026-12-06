@@ -65,3 +65,12 @@ From 1.7.0, RPaaS no longer runs its own Postgres. The old one is not removed au
    ```bash
    kubectl -n rpaas delete statefulset/postgres service/postgres pvc/data-postgres-0
    ```
+
+## Monitoring
+
+The monitoring stack (monitoring-infrastructure, one instance in `infra-dev`) reads `/metrics` on port 4000 in every
+environment: the pod template's `prometheus.io/*` annotations opt in, and each namespace's NetworkPolicy
+`allow-monitoring` lets only that Prometheus in. The endpoint needs no login and holds counters and timings only:
+`http_requests_total` and `http_request_duration_seconds` by method, route pattern and status, plus the Node.js
+process metrics (`server/src/metrics.ts`). Logs (stdout) and container CPU/memory are collected without any
+setting. In Grafana: dashboard *Kubernetes apps*, app `rpaas`.
