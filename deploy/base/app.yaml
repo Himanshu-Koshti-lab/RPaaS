@@ -59,7 +59,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: rpaas
-          image: rpaas:1.7.1
+          image: rpaas:1.8.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
