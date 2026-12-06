@@ -9,10 +9,15 @@ KIND_CLUSTER ?= learn
 ENV          ?= dev
 NS           := infra-$(ENV)
 OVERLAY      := deploy/overlays/$(ENV)
+# Stop early on an environment without an overlay (make deploy ENV=stage).
+ifeq ($(wildcard $(OVERLAY)/kustomization.yaml),)
+$(error No overlay for ENV=$(ENV): see deploy/overlays/)
+endif
 VERSION      := 1.7.1
 IMAGE        := rpaas:$(VERSION)
 MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
-LOCAL_PORT   ?= 8101
+# Local ports per environment: dev 8101, qa 8201, prod 8301.
+LOCAL_PORT   ?= $(if $(filter qa,$(ENV)),8201,$(if $(filter prod,$(ENV)),8301,8101))
 SHELL        := /bin/bash
 
 .PHONY: images kind-load secrets pgaas-token check-token deploy status port-forward undeploy
@@ -58,7 +63,7 @@ deploy: kind-load secrets check-token
 	@# The pod waits for the Secret rpaas-db, which pgaas-agent writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/rpaas --timeout=300s || \
 	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/rpaas-pgaas-agent"; exit 1; }
-	@echo "Now: make port-forward  ->  http://localhost:$(LOCAL_PORT)"
+	@echo "Now: make port-forward ENV=$(ENV)  ->  http://localhost:$(LOCAL_PORT)"
 
 status:
 	kubectl -n $(NS) get pods,svc,pvc -o wide

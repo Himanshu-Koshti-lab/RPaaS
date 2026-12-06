@@ -6,7 +6,7 @@ resources:
   - namespace.yaml
   - ../../base
 patches:
-  # pgaas-agent asks the PGaas of the same environment for the registry entry rpaas/dev.
+  # pgaas-agent asks the PGaas of the same environment (in infra-dev) for the registry entry rpaas/dev.
   - target: {kind: Deployment, name: rpaas-pgaas-agent}
     patch: |-
       apiVersion: apps/v1
