@@ -67,8 +67,8 @@ spec:
             httpGet: {path: /mock/health, port: http}
             periodSeconds: 15
           resources:
-            requests: {cpu: 20m, memory: 64Mi}
-            limits: {memory: 256Mi}
+            requests: {cpu: 10m, memory: 32Mi}    # measured: ~12 MiB
+            limits: {memory: 128Mi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
