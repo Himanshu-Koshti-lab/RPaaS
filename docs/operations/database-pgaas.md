@@ -13,6 +13,24 @@ cluster. The full design, for any app, is in PGaas's
 
 RPaaS needed **no code change** for this: it already read `DATABASE_URL`, which pgaas-agent writes.
 
+## pgaas-agent as a sidecar
+
+pgaas-agent runs **in RPaaS's pod**, as a native sidecar (an init container with `restartPolicy: Always`), not as a
+Deployment of its own. It starts first; on the very first start RPaaS waits for the Secret `rpaas-db` that the agent
+writes once PGaas delivers. Every RPaaS pod has its own agent; any of them can receive the delivery, and the
+credentials stay the same when an agent asks again.
+
+- **Only the agent has a Kubernetes token.** The pod runs as the ServiceAccount `rpaas-pgaas-agent` with
+  `automountServiceAccountToken: false`; the projected volume `agent-sa` (token, CA, namespace) is mounted into the
+  agent container alone.
+- **The registry address did not change.** The Service `rpaas-pgaas-agent` selects the RPaaS pods and forwards its port
+  8080 to the sidecar's port 9080 (not 8080: the agent shares the pod's network with the app), so
+  `http://rpaas-pgaas-agent.infra-dev.svc.cluster.local:8080` still works.
+- **The Service also routes to pods that are not Ready yet** (`publishNotReadyAddresses`). A pod is Ready only when
+  the app is, and the app needs the Secret first: without this a first install could never receive the delivery.
+- Logs: `kubectl -n infra-dev logs deploy/rpaas -c pgaas-agent`.
+
+
 ## Setting it up (once)
 
 ```mermaid
@@ -58,7 +76,7 @@ In kind this takes about 10 seconds the first time (PGaas creates the database),
 that. If the pod keeps waiting, the agent's log says why:
 
 ```bash
-kubectl -n infra-dev logs deploy/rpaas-pgaas-agent
+kubectl -n infra-dev logs deploy/rpaas -c pgaas-agent
 make status        # ends with "database: rpaas-dev-host-request-db" once delivered
 ```
 

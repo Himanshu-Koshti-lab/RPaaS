@@ -43,7 +43,7 @@ make undeploy        # RPaaS's own objects only; the shared namespace and the da
 | `base/app.yaml` | The RPaaS ConfigMap, Service, evidence volume and Deployment |
 | `base/pgaas-agent.yaml` | pgaas-agent, with a Role that can write only the `rpaas-db` Secret |
 
-`make secrets` creates `rpaas-secrets` once, with random values, so no keys are in git. RPaaS runs as one replica, because its evidence volume is `ReadWriteOnce`. If the pod doesn't start, `kubectl -n infra-dev logs deploy/rpaas-pgaas-agent` tells you why.
+`make secrets` creates `rpaas-secrets` once, with random values, so no keys are in git. RPaaS runs as one replica, because its evidence volume is `ReadWriteOnce`. If the pod doesn't start, `kubectl -n infra-dev logs deploy/rpaas -c pgaas-agent` tells you why.
 
 ### Moving from the `rpaas` namespace
 
