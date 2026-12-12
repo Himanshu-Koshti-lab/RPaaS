@@ -16,8 +16,8 @@ endif
 VERSION      := 1.9.0
 IMAGE        := rpaas:$(VERSION)
 MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
-# Local ports per environment: dev 8101, qa 8201, prod 8301.
-LOCAL_PORT   ?= $(if $(filter qa,$(ENV)),8201,$(if $(filter prod,$(ENV)),8301,8101))
+# Local port (dev is the only environment).
+LOCAL_PORT   ?= 8101
 SHELL        := /bin/bash
 
 .PHONY: images kind-load secrets pgaas-token check-token deploy status port-forward undeploy
