@@ -13,7 +13,7 @@ OVERLAY      := deploy/overlays/$(ENV)
 ifeq ($(wildcard $(OVERLAY)/kustomization.yaml),)
 $(error No overlay for ENV=$(ENV): see deploy/overlays/)
 endif
-VERSION      := 1.9.0
+VERSION      := 2.0.0
 IMAGE        := rpaas:$(VERSION)
 MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
 # Local port (dev is the only environment).
