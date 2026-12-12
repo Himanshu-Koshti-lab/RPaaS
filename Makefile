@@ -47,7 +47,7 @@ pgaas-token:
 	  test -n "$$token" || { echo "no token given"; exit 1; }; \
 	  kubectl -n $(NS) create secret generic rpaas-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
 	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/rpaas-pgaas-token saved"
-	@kubectl -n $(NS) rollout restart deploy/rpaas-pgaas-agent >/dev/null 2>&1 || true
+	@kubectl -n $(NS) rollout restart deploy/rpaas >/dev/null 2>&1 || true
 
 check-token:
 	@kubectl -n $(NS) get secret rpaas-pgaas-token >/dev/null 2>&1 || \
@@ -58,17 +58,18 @@ deploy: kind-load secrets check-token
 	@existed=$$(kubectl -n $(NS) get deploy/rpaas -o name 2>/dev/null); \
 	  kubectl apply -k $(OVERLAY) && \
 	  if [ -n "$$existed" ]; then kubectl -n $(NS) rollout restart deploy/rpaas deploy/servicenow-mock; fi
-	kubectl -n $(NS) rollout status deploy/rpaas-pgaas-agent --timeout=120s
+	@# pgaas-agent used to be a Deployment of its own; it is a sidecar in RPaaS's pod now, so the old one goes.
+	@kubectl -n $(NS) delete deploy/rpaas-pgaas-agent --ignore-not-found >/dev/null
 	kubectl -n $(NS) rollout status deploy/servicenow-mock --timeout=180s
-	@# The pod waits for the Secret rpaas-db, which pgaas-agent writes once PGaas sends the credentials.
+	@# The pod waits for the Secret rpaas-db, which its pgaas-agent sidecar writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/rpaas --timeout=300s || \
-	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/rpaas-pgaas-agent"; exit 1; }
+	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/rpaas -c pgaas-agent"; exit 1; }
 	@echo "Now: make port-forward ENV=$(ENV)  ->  http://localhost:$(LOCAL_PORT)"
 
 status:
 	kubectl -n $(NS) get pods,svc,pvc -o wide
 	@db=$$(kubectl -n $(NS) get secret rpaas-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null | base64 -d); \
-	  echo "database: $${db:-not delivered yet (kubectl -n $(NS) logs deploy/rpaas-pgaas-agent)}"
+	  echo "database: $${db:-not delivered yet (kubectl -n $(NS) logs deploy/rpaas -c pgaas-agent)}"
 
 port-forward:
 	kubectl -n $(NS) port-forward svc/rpaas $(LOCAL_PORT):4000

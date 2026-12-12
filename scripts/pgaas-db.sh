@@ -24,7 +24,7 @@ pgaas_db_env() {
   command -v kubectl >/dev/null || { _pgaas_fail "kubectl not found (or set RPAAS_DB=local)"; return 1; }
   if [ -z "$(kubectl -n "$RPAAS_NS" get secret rpaas-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)" ]; then
     _pgaas_fail "no Secret rpaas-db in the cluster yet. Run 'make deploy' once (it gets the database from PGaas),
-           or check: kubectl -n $RPAAS_NS logs deploy/rpaas-pgaas-agent.  Docker Postgres instead: RPAAS_DB=local"
+           or check: kubectl -n $RPAAS_NS logs deploy/rpaas -c pgaas-agent.  Docker Postgres instead: RPAAS_DB=local"
     return 1
   fi
 
