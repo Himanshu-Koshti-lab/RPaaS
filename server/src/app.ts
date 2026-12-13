@@ -53,6 +53,9 @@ export function createApp() {
       // Sessions live in Postgres so sign-ins survive restarts and work across several server instances
       store: config.NODE_ENV === 'test' ? undefined : new (connectPgSimple(session))({ pool, tableName: 'session', pruneSessionInterval: 15 * 60 }),
       secret: config.SESSION_SECRET,
+      // Own name, not express-session's default connect.sid: cookies are per host, not port, so apps on
+      // localhost:<port> with the same cookie name would replace each other's session.
+      name: 'RPAAS_SESSION',
       resave: false,
       saveUninitialized: false,
       cookie: { httpOnly: true, sameSite: 'lax', secure: config.COOKIE_SECURE },
