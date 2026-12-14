@@ -9,6 +9,8 @@ Register an application, create a release, upload DEV and QA evidence, and raise
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Release page](docs/screenshots/release-page.png) | ![RFC](docs/screenshots/rfc.png) |
 | Every release, with its status and next step | Progress, evidence, RFC and window | Lifecycle, approvals and activity |
 
+See all 11 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+
 ## Quick start
 
 **You need:**
