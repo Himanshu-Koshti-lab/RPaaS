@@ -17,6 +17,14 @@ const schema = z.object({
   // Session cookie "Secure" flag. Default: on in production. "auto" follows the request (X-Forwarded-Proto behind a proxy),
   // "false" allows plain-HTTP sign-in, e.g. through kubectl port-forward or a local container.
   COOKIE_SECURE: z.enum(['true', 'false', 'auto']).optional(),
+  // Sign in with Heimdall (OpenID Connect), next to the email sign-in: on when the client secret is set (docs/heimdall.md).
+  // The issuer is Heimdall as browsers see it; HEIMDALL_URL is where RPaaS reaches it (kind: the Service). Blank = issuer.
+  HEIMDALL_ISSUER: z.string().url().default('http://localhost:8196').transform((u) => u.replace(/\/+$/, '')),
+  HEIMDALL_URL: z.string().optional().transform((u) => (u ? u.replace(/\/+$/, '') : '')),
+  HEIMDALL_CLIENT_ID: z.string().default('rpaas'),
+  HEIMDALL_CLIENT_SECRET: z.string().optional(),
+  // Who may sign in with Heimdall: "sub" or "sub=servicenow-email", comma-separated (see oidc.ts serviceNowEmailFor).
+  RPAAS_HEIMDALL_USERS: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

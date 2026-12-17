@@ -111,6 +111,9 @@ spec:
               containerPort: 4000
           envFrom:
             - configMapRef: {name: rpaas-config}
+            # HEIMDALL_CLIENT_SECRET: RPaaS's client secret at Heimdall (`make heimdall-secret`). Optional: without it
+            # the "Sign in with Heimdall" button is hidden and only the email sign-in works.
+            - secretRef: {name: rpaas-heimdall, optional: true}
           env:
             - name: SESSION_SECRET
               valueFrom: {secretKeyRef: {name: rpaas-secrets, key: SESSION_SECRET}}

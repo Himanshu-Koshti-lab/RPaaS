@@ -233,6 +233,13 @@ dl.grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .login .brand { font-size: 1.3rem; }
 .user-pick { display: grid; gap: .4rem; }
 .user-pick button { justify-content: flex-start; }
+/* Sign in with Heimdall */
+.login-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+a.button.sso { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid var(--border); border-radius: 8px; padding: .5rem 1rem; font-weight: 600; color: var(--text); background: var(--card); }
+a.button.sso:hover { border-color: var(--accent); }
+.sso-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 13px; line-height: 1; }
+.sub-id { display: block; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--subtle); font-size: 12px; user-select: all; word-break: break-all; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 900px) {

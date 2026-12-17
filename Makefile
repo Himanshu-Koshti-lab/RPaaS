@@ -20,7 +20,7 @@ MOCK_IMAGE   := rpaas-servicenow-mock:$(VERSION)
 LOCAL_PORT   ?= 8101
 SHELL        := /bin/bash
 
-.PHONY: images kind-load secrets pgaas-token check-token deploy status port-forward undeploy
+.PHONY: images kind-load secrets pgaas-token check-token heimdall-secret deploy status port-forward undeploy
 
 images:
 	docker build -t $(IMAGE) .
@@ -47,6 +47,15 @@ pgaas-token:
 	  test -n "$$token" || { echo "no token given"; exit 1; }; \
 	  kubectl -n $(NS) create secret generic rpaas-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
 	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/rpaas-pgaas-token saved"
+	@kubectl -n $(NS) rollout restart deploy/rpaas >/dev/null 2>&1 || true
+
+## The client secret Heimdall showed once when the app "rpaas" was registered (Heimdall → My apps).
+heimdall-secret:
+	@kubectl apply -f $(OVERLAY)/namespace.yaml >/dev/null
+	@printf "Heimdall client secret for rpaas: "; stty -echo 2>/dev/null; read secret; stty echo 2>/dev/null; echo; \
+	  test -n "$$secret" || { echo "no secret given"; exit 1; }; \
+	  kubectl -n $(NS) create secret generic rpaas-heimdall --from-literal=HEIMDALL_CLIENT_SECRET="$$secret" \
+	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/rpaas-heimdall saved"
 	@kubectl -n $(NS) rollout restart deploy/rpaas >/dev/null 2>&1 || true
 
 check-token:
