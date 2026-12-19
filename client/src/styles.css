@@ -30,7 +30,7 @@ code { font-size: .88em; background: var(--subtle); padding: .05rem .3rem; borde
 .warn-text { color: var(--warn); } .ok-text { color: var(--ok); }
 .pre { white-space: pre-wrap; } .cap { text-transform: capitalize; } .nowrap { white-space: nowrap; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stack { display: grid; gap: 1.25rem; }
+.stack { display: grid; }
 .spacer { flex: 1; }
 
 /* ---------- buttons & inputs ---------- */
@@ -74,7 +74,18 @@ textarea { resize: vertical; }
 .live { display: flex; align-items: center; gap: .4rem; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 
-main { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
+main { padding: 0 0 4rem; }
+/* Full width (as in Red Skull): the pages use the whole window with no padding round them. Cards run edge to edge as
+   bands split by one line; headings, filters and the application tiles keep a 1.5rem inset; forms stay narrow. */
+main > .page-header { padding: 1.25rem 1.5rem 0; }
+main > .page-header + .stack, main > .page-header + .card { border-top: 1px solid var(--border); }
+main > .narrow { padding: 1.5rem; }
+main > .card, .stack > .card, .two-col > .card { border: 0; border-radius: 0; box-shadow: none; }
+.stack > * + * { border-top: 1px solid var(--border); }
+.stack > :not(.card, .two-col, .app-grid) { padding-left: 1.5rem; padding-right: 1.5rem; }
+.stack > .page-header { padding-top: 1.25rem; }
+.app-grid { padding: 1.5rem; }
+.two-col > * + * { border-left: 1px solid var(--border); }
 .narrow { max-width: 860px; }
 
 .page-header { display: flex; align-items: flex-end; gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
@@ -88,7 +99,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
 .card > h3, .card .section-head { margin-bottom: .9rem; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .section-head p { margin-top: .2rem; }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; }
 
 /* ---------- states ---------- */
 .state { padding: 3rem 1rem; text-align: center; color: var(--muted); display: grid; gap: .6rem; justify-items: center; }
