@@ -5,7 +5,7 @@
 The `Dockerfile` builds one image that contains the API and the built web app, served on port 4000. All settings come from [environment variables](../reference/configuration.md), and the image contains no secrets.
 
 ```bash
-docker build -t rpaas:2.3.0 .
+docker build -t rpaas:2.4.0 .
 docker compose --profile app up -d --build   # app + Postgres + local ServiceNow → http://localhost:4000
 ```
 
