@@ -25,7 +25,9 @@ import { metricsHandler, metricsMiddleware } from './metrics';
 export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(helmet());
+  // Cross-Origin-Resource-Policy same-site (helmet's default is same-origin): the suite's other apps on localhost,
+  // such as Bifrost's "is it reachable?" check, may then read that RPaaS answers. Ports do not change the site.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(
     pinoHttp({
       genReqId: (req, res) => {
