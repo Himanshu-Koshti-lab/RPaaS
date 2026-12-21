@@ -2,6 +2,8 @@
 
 All screenshots from the `screenshots/` folder, in file order.
 
+- [About flow](#about-flow)
+- [About](#about)
 - [Application](#application)
 - [Applications](#applications)
 - [Approvals approved](#approvals-approved)
@@ -13,6 +15,14 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Release evidence required](#release-evidence-required)
 - [Release page](#release-page)
 - [Rfc](#rfc)
+
+## About flow
+
+![About flow](screenshots/about-flow.gif)
+
+## About
+
+![About](screenshots/about.png)
 
 ## Application
 
