@@ -9,7 +9,13 @@ Register an application, create a release, upload DEV and QA evidence, and raise
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Release page](docs/screenshots/release-page.png) | ![RFC](docs/screenshots/rfc.png) |
 | Every release, with its status and next step | Progress, evidence, RFC and window | Lifecycle, approvals and activity |
 
-See all 11 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+**ⓘ About** (top right, or `#about`) shows how an application's release goes through RPaaS: a moving diagram of who talks to whom, the steps with copyable snippets, code examples and how each call is secured.
+
+| The About page | Who talks to whom, in order |
+|---|---|
+| ![About: what RPaaS is and how to connect your app](docs/screenshots/about.png) | ![The moving diagram of the messages between your app and RPaaS](docs/screenshots/about-flow.gif) |
+
+See all 13 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
 
 ## Quick start
 

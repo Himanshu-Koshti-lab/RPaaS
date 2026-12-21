@@ -14,6 +14,7 @@ import { ReleasePage } from './pages/ReleasePage';
 import { RfcList } from './pages/RfcList';
 import { RfcDetail } from './pages/RfcDetail';
 import { NotFound } from './pages/NotFound';
+import AboutButton from './components/About'
 
 const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
@@ -38,6 +39,7 @@ export function App() {
         <span className="live small muted" title={lastEvent ? `Last update: ${lastEvent.number} ${lastEvent.operation}` : 'Listening for ServiceNow updates'}>
           <span className="live-dot" /><span className="label">Live</span>
         </span>
+        <AboutButton />
         <div className="user">
           <span className="avatar" aria-hidden>{initials(me.data.name)}</span>
           <span className="name small">{me.data.name}</span>
