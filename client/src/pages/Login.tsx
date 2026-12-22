@@ -3,12 +3,6 @@ import { useLogin } from '../hooks/useAuth';
 import { http } from '../api/http';
 import { useDocumentTitle } from '../components/ui';
 
-const DEMO_USERS = [
-  ['abel.tuter@example.com', 'Abel Tuter'],
-  ['beth.anglin@example.com', 'Beth Anglin'],
-  ['david.loo@example.com', 'David Loo'],
-];
-
 /** Why the last "Sign in with Heimdall" came back without a session (?signin=… from the server). */
 const HEIMDALL_ERRORS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled at Heimdall.',
@@ -68,14 +62,6 @@ export function Login() {
             </a>
           </>
         )}
-        <div className="user-pick">
-          <span className="muted small">Development users</span>
-          {DEMO_USERS.map(([mail, name]) => (
-            <button key={mail} type="button" className="secondary small" disabled={login.isPending} onClick={() => login.mutate(mail)}>
-              {name} <span className="muted">· {mail}</span>
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   );

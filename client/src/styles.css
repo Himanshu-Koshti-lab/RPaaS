@@ -234,8 +234,6 @@ dl.grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .login { display: grid; place-items: center; min-height: 100vh; padding: 1rem; }
 .login .card { width: 100%; max-width: 400px; padding: 2rem; display: grid; gap: 1rem; }
 .login .brand { font-size: 1.3rem; }
-.user-pick { display: grid; gap: .4rem; }
-.user-pick button { justify-content: flex-start; }
 /* Sign in with Heimdall */
 .login-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
 .login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
