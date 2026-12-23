@@ -6,6 +6,8 @@
   --info: #0077b6; --info-soft: #caf0f8; --violet: #7b3fa6; --violet-soft: #f3eafa;
   --radius: 10px; --shadow: 0 1px 2px rgba(16, 24, 40, .06);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.45;
+  /* 500, not 400: regular weight read too thin on the light surfaces. */
+  font-weight: 500;
   color: var(--text); background: var(--bg); color-scheme: light;
 }
 * { box-sizing: border-box; }
