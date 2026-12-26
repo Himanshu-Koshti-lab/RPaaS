@@ -6,7 +6,8 @@ export const broadcast = (evt: object) => clients.forEach((c) => c.write(`data: 
 export const clientCount = () => clients.size;
 
 export default Router().get('/', (req, res) => {
-  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  // no-transform: compression (ours, or a proxy's) would hold events back in its buffer
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive' });
   res.flushHeaders();
   clients.add(res);
   const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
