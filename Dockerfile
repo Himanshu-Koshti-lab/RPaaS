@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # RPaaS: one image serving the API and the built React UI on PORT (default 4000).
-#   docker build -t rpaas:2.6.2 .
+#   docker build -t rpaas:2.6.3 .
 # Configuration comes from environment variables only (see .env.example); nothing secret is baked in.
 
 ARG NODE_VERSION=24

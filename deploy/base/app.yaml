@@ -104,7 +104,7 @@ spec:
             capabilities: {drop: [ALL]}
       containers:
         - name: rpaas
-          image: rpaas:2.6.2
+          image: rpaas:2.6.3
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
