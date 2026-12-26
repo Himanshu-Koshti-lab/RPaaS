@@ -47,8 +47,7 @@ export function createApp() {
 
   app.use('/webhooks/servicenow', webhooks); // before json parser (needs raw body)
 
-  // compression buffers output, which breaks SSE — skip it for the event stream
-  app.use(compression({ filter: (req, res) => req.path !== '/api/events' && compression.filter(req, res) }));
+  app.use(compression()); // skips the event stream, which says no-transform (routes/events.ts)
   app.use(express.json({ limit: '1mb' }));
   app.use(
     session({
