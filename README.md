@@ -4,6 +4,10 @@ Every application release gets its own page: when it ships, what's in it, how to
 
 Register an application, create a release, upload DEV and QA evidence, and raise the RFC in one click. RPaaS fills in the RFC and attaches the evidence.
 
+**Watch the video** (65 seconds, with sound):
+
+https://github.com/user-attachments/assets/24b41a01-cb3f-4af4-95e8-7b8f4452cd2f
+
 | Dashboard | Release page | RFC |
 |---|---|---|
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Release page](docs/screenshots/release-page.png) | ![RFC](docs/screenshots/rfc.png) |
